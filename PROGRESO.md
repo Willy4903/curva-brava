@@ -4,9 +4,10 @@
 
 Hecho: proyecto, pruebas, escena de carga, panel, barrido, prueba de 10 minutos, diagnóstico táctil,
 instalación, uso sin internet y aviso de versión nueva.
+Publicado en https://willy4903.github.io/curva-brava/ y probado ahí con WebKit, también sin internet.
 
 Pendiente:
-- Publicar en GitHub Pages y probar el sitio publicado.
+- Instalación, funcionamiento sin internet y toque comprobados en el iPhone.
 - Mediciones en el iPhone 14 Pro para fijar los presupuestos.
 
 ## Último resultado medido
