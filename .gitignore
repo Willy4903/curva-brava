@@ -1,0 +1,9 @@
+node_modules/
+dist/
+assets-src/
+test-results/
+playwright-report/
+capturas/
+.navegadores/
+*.log
+.DS_Store
