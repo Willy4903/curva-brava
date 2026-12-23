@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es-PE">
+  <head>
+    <meta charset="utf-8" />
+    <title>Curva Brava</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Simulador de carreras 3D para iPhone" />
+    <meta name="theme-color" content="#101317" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Curva Brava" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./iconos/icono-192.png" />
+    <link rel="apple-touch-icon" href="./iconos/apple-touch-icon.png" />
+  </head>
+  <body data-pantalla="inicio">
+    <canvas id="lienzo" aria-label="Escena de prueba"></canvas>
+
+    <main id="inicio" class="pantalla">
+      <header>
+        <h1>Curva<br />Brava</h1>
+        <p class="fase">Fase 0: prueba técnica</p>
+        <dl id="estado">
+          <div><dt>Versión</dt><dd id="est-version"></dd></div>
+          <div><dt>Instalada</dt><dd id="est-instalada"></dd></div>
+          <div><dt>Sin internet</dt><dd id="est-offline">Preparando</dd></div>
+        </dl>
+        <p id="ayuda-instalar" hidden>Para instalar: Compartir, luego "Agregar a inicio".</p>
+      </header>
+      <nav>
+        <button id="b-barrido" class="principal"><b>Medir rendimiento</b><small>16 casos, unos 3 min</small></button>
+        <button id="b-resistencia"><b>Prueba de 10 minutos</b><small>Efecto del calor</small></button>
+        <button id="b-tactil"><b>Diagnóstico táctil</b><small>Dedos, bordes y latencia</small></button>
+        <button id="b-escena"><b>Ver escena</b><small>Seis autos en pista</small></button>
+        <button id="b-resultados"><b>Resultados</b><small>Ver y compartir el registro</small></button>
+        <button id="b-completa" hidden><b>Pantalla completa</b></button>
+      </nav>
+    </main>
+
+    <section id="escena" class="pantalla" aria-label="Prueba en curso">
+      <pre id="panel" hidden></pre>
+      <div id="avance" hidden><span id="avance-texto"></span><i><i id="avance-barra"></i></i></div>
+      <div id="mandos"><button id="b-panel" aria-pressed="false">Panel</button><button id="b-salir">Salir</button></div>
+    </section>
+
+    <section id="tactil" class="pantalla" aria-label="Diagnóstico táctil"></section>
+
+    <section id="resultados" class="pantalla">
+      <header><h2>Resultados</h2><div><button id="b-compartir" class="principal">Compartir registro</button><button id="b-volver">Volver</button></div></header>
+      <div id="resultados-cuerpo" data-desplaza></div>
+    </section>
+
+    <div id="dialogo" class="capa" role="dialog" aria-modal="true" aria-labelledby="dialogo-titulo" hidden>
+      <div><h2 id="dialogo-titulo"></h2><p id="dialogo-texto"></p><footer id="dialogo-botones"></footer></div>
+    </div>
+    <div id="actualizacion" role="status" hidden><span>Hay una versión nueva.</span><button id="b-actualizar">Actualizar</button></div>
+    <div id="girar" class="capa"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="5" /><path d="M8 40a26 26 0 0 0 16 16M24 56l-7 1M24 56l-2-7" /></svg><h2>Gira tu iPhone</h2></div></div>
+    <script type="module" src="./src/principal.ts"></script>
+  </body>
+</html>
