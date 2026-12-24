@@ -1,6 +1,6 @@
 {
   "name": "curva-brava",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Simulador de carreras 3D para iPhone",
@@ -13,7 +13,9 @@
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "iconos": "node herramientas/generar-iconos.mjs",
-    "verificar": "npm run lint && npm run build && npm run test && npm run e2e"
+    "verificar": "npm run lint && npm run build && npm run test && npm run e2e",
+    "auto": "node herramientas/auto/generar.mjs",
+    "mundo": "node herramientas/taller.mjs mundo/texturas.js public/mundo/peru && node herramientas/taller.mjs mundo/terreno.js public/mundo/peru && node herramientas/taller.mjs mundo/panorama.js public/mundo/peru 4096"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -23,10 +25,14 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.66.1",
     "@types/node": "22.20.8",
     "@types/three": "0.188.0",
     "eslint": "10.17.0",
+    "meshoptimizer": "1.3.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vite": "8.4.5",

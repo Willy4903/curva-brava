@@ -27,8 +27,8 @@ export default tseslint.config(
     },
   },
   {
-    files: ['herramientas/**/*.mjs'],
-    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly' } },
+    files: ['herramientas/**/*.{mjs,js}'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', Buffer: 'readonly', document: 'readonly', setTimeout: 'readonly', btoa: 'readonly' } },
   },
   {
     files: ['src/pwa/*.js'],
