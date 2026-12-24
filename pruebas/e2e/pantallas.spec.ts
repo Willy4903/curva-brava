@@ -24,7 +24,7 @@ test('inicio: carga, muestra el auto y todos los botones caben con 48 px o más'
   expect(errores).toEqual([]);
 });
 
-test('carrera: volante, gas y freno a la vez; un toque cancelado no queda pegado', async ({ page }) => {
+test('conducción: volante, gas y freno a la vez; un toque cancelado no queda pegado', async ({ page }) => {
   const errores = vigilarErrores(page);
   await abrir(page);
   await correr(page);
@@ -35,7 +35,7 @@ test('carrera: volante, gas y freno a la vez; un toque cancelado no queda pegado
   await puntero(page, 'pointermove', 21, gas.x, gas.y - 60);
   expect((await simular(page, 2.5)).v).toBeGreaterThan(8);
   expect(await page.evaluate(() => __curvaBrava.sesion.jugador.mandos.acelerador)).toBe(1);
-  await page.screenshot(captura('carrera'));
+  await page.screenshot(captura('contrarreloj'));
 
   await puntero(page, 'pointerdown', 22, aro.x, aro.y);
   await puntero(page, 'pointermove', 22, aro.x + 60, aro.y);
@@ -60,9 +60,10 @@ test('carrera: volante, gas y freno a la vez; un toque cancelado no queda pegado
   expect(errores).toEqual([]);
 });
 
-test('carrera: el presupuesto de dibujo se respeta en toda la vuelta', async ({ page }) => {
+test('carrera: el presupuesto de dibujo se respeta en toda la vuelta con diez autos', async ({ page }) => {
+  test.setTimeout(180_000);
   await abrir(page);
-  await correr(page);
+  await correr(page, 'carrera');
   await ocultarApp(page, true);
   const vuelta = await page.evaluate(async () => {
     const { sesion } = __curvaBrava;
@@ -71,7 +72,7 @@ test('carrera: el presupuesto de dibujo se respeta en toda la vuelta', async ({ 
     sesion.cuenta = 0;
     sesion.jugador.automatico = true;
     const m = { llamadas: 0, triangulos: 0, puntos: 0, vueltas: 0 };
-    for (let p = 0; p < 40; p++) {
+    for (let p = 0; p < 48; p++) {
       for (let i = 0; i < 360; i++) sesion.paso();
       v.escena.control.saltar();
       v.dibujar(1, 1 / 60);
@@ -87,6 +88,89 @@ test('carrera: el presupuesto de dibujo se respeta en toda la vuelta', async ({ 
   expect(vuelta.vueltas).toBeGreaterThanOrEqual(1);
   expect(vuelta.llamadas).toBeLessThanOrEqual(150);
   expect(vuelta.triangulos).toBeLessThanOrEqual(300_000);
+});
+
+test('carrera: diez autos, combustible, recarga, llegada y mejor puesto guardado', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errores = vigilarErrores(page);
+  await abrir(page);
+  await page.getByRole('button', { name: 'Pro', exact: true }).tap();
+  await correr(page, 'carrera');
+  await expect(page.locator('#t-puesto')).toHaveText('10');
+  await expect(page.locator('#t-total')).toHaveText('/10');
+  await expect(page.locator('#t-vuelta')).toHaveText('Vuelta 1 de 5');
+  await expect(page.locator('#t-combustible')).toHaveText('100 %');
+  await page.evaluate(() => {
+    __curvaBrava.sesion.cuenta = 0;
+    __curvaBrava.sesion.jugador.automatico = true;
+  });
+  /** Avanza por tandas hasta cumplir la condición, sin esperar al dibujo por software. */
+  const avanzar = (hasta: 'recarga' | 'meta') =>
+    page.evaluate(async (hasta) => {
+      const { sesion: s } = __curvaBrava;
+      const listo = () => (hasta === 'recarga' ? s.jugador.recargando : s.terminada);
+      for (let t = 0; t < 700 && !listo(); t++) {
+        for (let i = 0; i < 120 && !listo(); i++) s.paso();
+        if (t % 40 === 0) await new Promise((r) => setTimeout(r));
+      }
+      return listo();
+    }, hasta);
+  await simular(page, 6);
+  await page.screenshot(captura('carrera'));
+  expect(await avanzar('recarga')).toBe(true);
+  await expect(page.locator('#combustible')).toHaveClass('llenando');
+  await expect(page.locator('#mensaje')).toContainText('Recargando');
+  await page.screenshot(captura('recarga'));
+  expect(await avanzar('meta')).toBe(true);
+  await page.evaluate(() => {
+    for (let i = 0; i < 260; i++) __curvaBrava.sesion.paso();
+  });
+  await expect(page.locator('#final')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#final-cuerpo tr')).toHaveCount(10);
+  await page.evaluate(() => {
+    for (let i = 0; i < 80 * 120; i++) __curvaBrava.sesion.paso();
+  });
+  await expect(page.locator('#final-cuerpo')).not.toContainText('en pista', { timeout: 30_000 });
+  await page.screenshot(captura('llegada'));
+  // La tabla entera cabe sin desplazarse.
+  const ultima = (await page.locator('#final-cuerpo tr').last().boundingBox())!;
+  expect(ultima.y + ultima.height).toBeLessThanOrEqual(393);
+  const puesto = await page.evaluate(() => [__curvaBrava.partida.carreras['peru-pro'].puesto, __curvaBrava.sesion.jugador.puesto]);
+  expect(puesto[0]).toBe(puesto[1]);
+  await page.locator('#b-final-salir').tap();
+  await expect(page.locator('#record')).toContainText(`Mejor puesto: ${puesto[0]} de 10`);
+  expect(errores).toEqual([]);
+});
+
+test('tablero, mapa y menú caben sin taparse en cinco tamaños de celular', async ({ page }) => {
+  test.setTimeout(120_000);
+  const tamanos = [[852, 393], [734, 343], [800, 360], [667, 375], [915, 412]] as const;
+  /** Elementos visibles que se salen de la pantalla o se pisan entre sí. */
+  const problemas = (selectores: string[]) =>
+    page.evaluate((selectores) => {
+      const cajas = selectores.flatMap((s) => [...document.querySelectorAll(s)].map((e, i) => [`${s}[${i}]`, e.getBoundingClientRect()] as const)).filter(([, c]) => c.width > 0);
+      const mal: string[] = [];
+      cajas.forEach(([n, a], i) => {
+        if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight) mal.push(`${n} fuera`);
+        for (const [m, b] of cajas.slice(i + 1)) if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) mal.push(`${n} sobre ${m}`);
+      });
+      return mal;
+    }, selectores);
+  await abrir(page);
+  await ocultarApp(page, true);
+  for (const [width, height] of tamanos) {
+    await page.setViewportSize({ width, height });
+    expect(await problemas(['#inicio header', '#inicio button']), `menú ${width} x ${height}`).toEqual([]);
+  }
+  for (const tipo of ['carrera', 'contrarreloj'] as const) {
+    await correr(page, tipo);
+    await page.evaluate(() => __curvaBrava.pausar());
+    for (const [width, height] of tamanos) {
+      await page.setViewportSize({ width, height });
+      expect(await problemas(['#tiempos', '#mapa', '#cuadrante', '#cerca', '#mandos button', '.aro', '[data-control="turbo"]', '[data-control="gas"]', '[data-control="freno"]', '[data-control="mano"]']), `${tipo} ${width} x ${height}`).toEqual([]);
+    }
+    await page.getByRole('button', { name: 'Salir' }).tap();
+  }
 });
 
 test('vuelta completa: guarda el récord y lo recuerda al volver a abrir', async ({ page }) => {
@@ -154,9 +238,9 @@ test('ciclo de vida: pausa al ocultar y al girar; continúa solo cuando se pide'
   expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
 });
 
-test('WebGL: recupera el contexto perdido sin perder la vuelta', async ({ page }) => {
+test('WebGL: recupera el contexto perdido sin perder la carrera', async ({ page }) => {
   await abrir(page);
-  await correr(page);
+  await correr(page, 'carrera');
   await page.evaluate(() => (__curvaBrava.sesion.cuenta = 0));
   await simular(page, 3);
   const antes = await page.evaluate(() => __curvaBrava.sesion.cronometro.actual);

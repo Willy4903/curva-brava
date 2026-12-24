@@ -38,8 +38,8 @@ export async function abrir(page: Page, url = './?prueba=1'): Promise<void> {
   await expect(page.locator('#carga')).toHaveCount(0, { timeout: 80_000 });
 }
 
-export async function correr(page: Page): Promise<void> {
-  await page.locator('#b-correr').tap();
+export async function correr(page: Page, tipo: 'carrera' | 'contrarreloj' = 'contrarreloj'): Promise<void> {
+  await page.locator(tipo === 'carrera' ? '#b-correr' : '#b-contrarreloj').tap();
   await expect.poll(() => page.evaluate(() => __curvaBrava.modo() === 'carrera' && __curvaBrava.activo())).toBe(true);
 }
 
