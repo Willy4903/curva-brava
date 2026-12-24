@@ -52,6 +52,9 @@ test('tras la primera carga se puede correr con el servidor apagado', async ({ p
   await expect(page.locator('#est-offline')).toHaveText('Listo', { timeout: 60_000 });
   await apagar();
   await abrir(page, `${url}?prueba=1`);
+  // Una pista que no se había abierto también tiene que estar guardada.
+  await page.locator('#b-pista-siguiente').tap();
+  await expect(page.locator('#pista-nombre')).toHaveText('Brasil', { timeout: 40_000 });
   await correr(page, 'carrera');
   await expect.poll(() => page.evaluate(() => __curvaBrava.visor()?.drawCalls ?? 0), { timeout: 60_000 }).toBeGreaterThan(60);
 });

@@ -15,6 +15,7 @@ export interface ControlPrueba {
   enPausa(): boolean;
   modo(): string;
   pausar(): void;
+  cambiar(nuevo: { pista?: string; auto?: string }): Promise<boolean>;
 }
 
 declare global {
@@ -41,6 +42,11 @@ export async function abrir(page: Page, url = './?prueba=1'): Promise<void> {
 export async function correr(page: Page, tipo: 'carrera' | 'contrarreloj' = 'contrarreloj'): Promise<void> {
   await page.locator(tipo === 'carrera' ? '#b-correr' : '#b-contrarreloj').tap();
   await expect.poll(() => page.evaluate(() => __curvaBrava.modo() === 'carrera' && __curvaBrava.activo())).toBe(true);
+}
+
+export async function abrirTecnica(page: Page): Promise<void> {
+  await page.locator('#b-ajustes').tap();
+  await page.locator('#b-tecnica').tap();
 }
 
 /** Avanza la simulación sin depender de la velocidad del dibujo por software. */
