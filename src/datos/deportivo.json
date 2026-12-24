@@ -1,0 +1,25 @@
+{
+  "id": "deportivo",
+  "nombre": "Brava S",
+  "masa": 1400,
+  "inercia": [2050, 2250, 480],
+  "batalla": 2.55,
+  "via": 1.6,
+  "repartoDelantero": 0.49,
+  "alturaCg": 0.46,
+  "radioRueda": 0.335,
+  "inerciaRueda": 1.25,
+  "medidas": [1.9, 1.24, 4.45],
+  "suspension": { "rigidez": [46000, 50000], "amortiguacion": [4300, 4600], "barra": [24000, 13000], "recorrido": 0.17, "reposo": 0.075 },
+  "neumatico": { "agarre": [1.19, 1.235], "sensibilidadCarga": 0.11, "deslizamientoPico": 0.095, "derivaPico": 0.128, "forma": 1.42, "rodadura": 0.013 },
+  "aero": { "cda": 0.75, "cla": [0.22, 0.34] },
+  "motor": {
+    "curva": [[900, 200], [2000, 300], [3000, 365], [4000, 385], [5000, 380], [6000, 352], [6500, 329], [7000, 290], [7400, 220]],
+    "ralenti": 900, "corte": 7200, "inercia": 0.16, "frenoMotor": 62, "eficiencia": 0.88, "salida": 3000
+  },
+  "caja": { "marchas": [3.55, 2.32, 1.68, 1.3, 1.045, 0.845], "reversa": 3.3, "final": 3.72, "tiempoCambio": 0.15, "subir": 6900, "bajar": 4300 },
+  "diferencial": { "precarga": 90, "bloqueo": 0.38 },
+  "frenos": { "parMaximo": 6400, "repartoDelantero": 0.64, "mano": 2600 },
+  "direccion": { "anguloMaximo": 0.6 },
+  "turbo": { "refuerzo": 0.36, "retardo": 0.28, "duracion": 5 }
+}

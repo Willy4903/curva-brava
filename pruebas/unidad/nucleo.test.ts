@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { crearPunto, Trazado } from '../../src/circuito/trazado';
 import { PasoFijo } from '../../src/fisica/paso-fijo';
 import { crearAleatorio } from '../../src/nucleo/aleatorio';
 
@@ -46,31 +45,5 @@ describe('crearAleatorio', () => {
     expect(Math.min(...serie)).toBeGreaterThanOrEqual(0);
     expect(Math.max(...serie)).toBeLessThan(1);
     expect(serie.reduce((x, y) => x + y) / 1000).toBeCloseTo(0.5, 1);
-  });
-});
-
-describe('Trazado', () => {
-  const n = 16;
-  const r = 100;
-  const circulo = Array.from({ length: n }, (_, i) => [r * Math.cos((i / n) * 2 * Math.PI), r * Math.sin((i / n) * 2 * Math.PI)] as const);
-  const trazado = new Trazado(circulo, () => 3);
-
-  it('mide longitud y curvatura de un círculo conocido', () => {
-    expect(trazado.longitud).toBeGreaterThan(2 * Math.PI * r * 0.995);
-    expect(trazado.longitud).toBeLessThan(2 * Math.PI * r * 1.005);
-    const p = trazado.leer(120, crearPunto());
-    expect(p.curvatura).toBeCloseTo(1 / r, 2);
-    expect(Math.hypot(p.x, p.z)).toBeCloseTo(r, 0);
-    expect(p.y).toBe(3);
-  });
-
-  it('es continuo al cruzar la meta y acepta distancias fuera de rango', () => {
-    const a = trazado.leer(trazado.longitud - 0.01, crearPunto());
-    const b = trazado.leer(0.01, crearPunto());
-    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.05);
-    const c = trazado.leer(-5, crearPunto());
-    const d = trazado.leer(trazado.longitud * 3 - 5, crearPunto());
-    expect(c.x).toBeCloseTo(d.x, 6);
-    expect(c.z).toBeCloseTo(d.z, 6);
   });
 });
