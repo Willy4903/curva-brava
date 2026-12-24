@@ -182,7 +182,7 @@ h2 { font-size: 22px; line-height: 1.15; }
   [data-control='turbo'] { bottom: calc(var(--inf) + 138px * var(--tam, 1)); }
   .aro { width: calc(132px * var(--tam, 1)); height: calc(132px * var(--tam, 1)); }
 }
-@media (max-width: 720px) {
+@media (max-width: 790px) {
   #cuadrante { width: 176px; }
   #cerca { width: 172px; }
   #t-puesto { font-size: 38px !important; }
