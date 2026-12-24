@@ -204,6 +204,11 @@ h2 { font-size: 22px; line-height: 1.15; }
   .aro { width: calc(132px * var(--tam, 1)); height: calc(132px * var(--tam, 1)); }
 }
 @media (max-width: 790px) {
+  #inicio nav { flex-wrap: nowrap; gap: 6px; }
+  #inicio nav button { padding: 8px 10px; font-size: 13px; white-space: nowrap; }
+  #inicio #b-correr { min-width: 100px; font-size: 17px; }
+  #dificultad button { min-width: 74px; font-size: 13px; }
+  #pistas b { min-width: 92px; font-size: 15px; }
   #cuadrante { width: 176px; }
   #cerca { width: 172px; }
   #t-puesto { font-size: 38px !important; }
