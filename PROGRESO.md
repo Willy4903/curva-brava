@@ -2,13 +2,13 @@
 
 Publicado en https://willy4903.github.io/curva-brava/
 
-## Fase actual: entrega 3, pistas del mundo, autos y campeonato
+## Estado: las tres entregas están publicadas y aprobadas
 
 El plan original de siete fases se reagrupó en tres entregas a pedido del usuario:
 
 1. Deportivo realista, conducción, turbo, sonido, tiempos y pista de Perú. Publicada.
 2. Diez autos, cinco vueltas, combustible con recarga, mapa, resultados y tres dificultades. Aprobada.
-3. Brasil, Italia, Islandia, Japón y Namibia; Quebracho V8 e Illapa R; garaje, campeonato y ayuda. En revisión.
+3. Brasil, Italia, Islandia, Japón y Namibia; Quebracho V8 e Illapa R; garaje, campeonato y ayuda. Aprobada el 24/12/2026.
 
 Pendiente:
 - Mediciones en el iPhone 14 Pro (fps, calor, sonido, inclinación) para confirmar los presupuestos.
