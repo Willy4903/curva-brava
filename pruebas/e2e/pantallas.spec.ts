@@ -156,6 +156,8 @@ test('campeonato: suma puntos, viaja a la pista siguiente y continúa tras cerra
       for (let i = 0; i < 120; i++) s.paso();
       if (t % 40 === 0) await new Promise((r) => setTimeout(r));
     }
+    // La tabla aparece dos segundos de carrera después de la llegada del jugador.
+    for (let i = 0; i < 260; i++) s.paso();
   });
   await expect(page.locator('#final')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#final-titulos')).toContainText('Puntos');
