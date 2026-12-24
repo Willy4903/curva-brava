@@ -61,7 +61,7 @@ export function curvaturaDe(pista: Pista, o: Float64Array): Float64Array {
 /** Velocidad alcanzable en cada punto según agarre, potencia, aire y pendiente. `ritmo` escala el agarre que se arriesga. */
 export function perfilVelocidad(pista: Pista, curvatura: Float64Array, auto: DatosAuto, densidad: number, ritmo: number): Float64Array {
   const { n, ds, pendiente } = pista;
-  const mu = Math.min(...auto.neumatico.agarre) * 0.86 * ritmo;
+  const mu = Math.min(...auto.neumatico.agarre) * pista.datos.agarre * 0.86 * ritmo;
   const cla = auto.aero.cla[0] + auto.aero.cla[1];
   const potencia = Math.max(...auto.motor.curva.map(([r, t]) => r * t * 0.10472)) * auto.motor.eficiencia * (densidad / 1.225) * 0.94;
   const v = Float64Array.from(curvatura, (c) => {

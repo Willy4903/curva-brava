@@ -93,7 +93,10 @@ export class Sesion {
     this.curvatura = curvaturaDe(this.pista, this.trazada);
     this.ideal = perfilVelocidad(this.pista, this.curvatura, datosAuto, densidad, 0.9);
     for (let i = 0; i < PARTICIPANTES; i++) {
-      this.autos.push(new AutoEnPista(i, new Vehiculo(datosAuto, densidad), this.pista, true));
+      const v = new Vehiculo(datosAuto, densidad);
+      v.clima = circuito.agarre;
+      v.gasto = circuito.consumo;
+      this.autos.push(new AutoEnPista(i, v, this.pista, true));
     }
     this.preparar('contrarreloj', 'pro', 1);
   }

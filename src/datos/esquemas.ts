@@ -2,6 +2,8 @@
 export interface DatosAuto {
   id: string;
   nombre: string;
+  /** Frase corta del garaje: para quién es el auto. */
+  lema: string;
   masa: number;
   /** Momentos principales: cabeceo (x), guiñada (y) y balanceo (z), en kg·m². */
   inercia: [number, number, number];
@@ -41,6 +43,10 @@ export interface DatosCircuito {
   sectores: [number, number];
   /** Carril de recarga a la derecha de la pista: inicio, fin y ancho, en metros. */
   recarga: { desde: number; hasta: number; ancho: number };
+  /** Agarre del asfalto por clima: 1 es seco y templado. */
+  agarre: number;
+  /** Gasto de combustible respecto del normal: iguala la cantidad de paradas entre pistas cortas y largas. */
+  consumo: number;
 }
 
 type Regla = 'texto' | ['numero', number, number] | ['lista', Regla, number, number] | { [clave: string]: Regla };
@@ -49,7 +55,7 @@ const entre = (a: number, b: number): Regla => ['numero', a, b];
 const par = (a: number, b: number): Regla => ['lista', entre(a, b), 2, 2];
 
 const AUTO: Regla = {
-  id: 'texto', nombre: 'texto', masa: entre(500, 3000), inercia: ['lista', entre(100, 6000), 3, 3], batalla: entre(1.8, 3.5), via: entre(1.2, 2),
+  id: 'texto', nombre: 'texto', lema: 'texto', masa: entre(500, 3000), inercia: ['lista', entre(100, 6000), 3, 3], batalla: entre(1.8, 3.5), via: entre(1.2, 2),
   repartoDelantero: entre(0.3, 0.7), alturaCg: entre(0.2, 0.9), radioRueda: entre(0.25, 0.45), inerciaRueda: entre(0.3, 4), medidas: ['lista', entre(0.8, 6), 3, 3],
   suspension: { rigidez: par(5e3, 3e5), amortiguacion: par(500, 3e4), barra: par(0, 1e5), recorrido: entre(0.05, 0.4), reposo: entre(0.02, 0.2) },
   neumatico: { agarre: par(0.5, 2.5), sensibilidadCarga: entre(0, 0.5), deslizamientoPico: entre(0.03, 0.3), derivaPico: entre(0.04, 0.4), forma: entre(1.05, 1.9), rodadura: entre(0, 0.05) },
@@ -66,6 +72,7 @@ const CIRCUITO: Regla = {
   id: 'texto', nombre: 'texto', pais: 'texto', altitud: entre(-100, 6000), temperatura: entre(-40, 60), ancho: entre(6, 25), peralteMaximo: entre(0, 0.5),
   puntos: ['lista', ['lista', entre(-5000, 5000), 3, 3], 6, 200], sectores: par(0.05, 0.95),
   recarga: { desde: entre(0, 5000), hasta: entre(0, 5000), ancho: entre(4, 12) },
+  agarre: entre(0.5, 1.2), consumo: entre(0.3, 3),
 };
 
 function comprobar(dato: unknown, regla: Regla, ruta: string): void {

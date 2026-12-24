@@ -1,0 +1,68 @@
+{
+  "id": "quebracho",
+  "nombre": "Quebracho V8",
+  "lema": "Motor enorme y cola suelta. Pide manos pacientes.",
+  "masa": 1640,
+  "inercia": [2500, 2750, 600],
+  "batalla": 2.55,
+  "via": 1.6,
+  "repartoDelantero": 0.54,
+  "alturaCg": 0.51,
+  "radioRueda": 0.335,
+  "inerciaRueda": 1.25,
+  "medidas": [1.95, 1.33, 4.7],
+  "suspension": {
+    "rigidez": [51000, 50000],
+    "amortiguacion": [4700, 4700],
+    "barra": [25000, 11000],
+    "recorrido": 0.17,
+    "reposo": 0.075
+  },
+  "neumatico": {
+    "agarre": [1.15, 1.2],
+    "sensibilidadCarga": 0.11,
+    "deslizamientoPico": 0.095,
+    "derivaPico": 0.142,
+    "forma": 1.42,
+    "rodadura": 0.013
+  },
+  "aero": {
+    "cda": 0.84,
+    "cla": [0.12, 0.2]
+  },
+  "motor": {
+    "curva": [[800, 380], [1800, 520], [2800, 600], [3800, 625], [4600, 615], [5400, 570], [6000, 505], [6400, 420], [6700, 280]],
+    "ralenti": 800,
+    "corte": 6500,
+    "inercia": 0.24,
+    "frenoMotor": 80,
+    "eficiencia": 0.88,
+    "salida": 2600,
+    "tanque": 42
+  },
+  "caja": {
+    "marchas": [2.9, 1.95, 1.42, 1.1, 0.88, 0.7],
+    "reversa": 3.3,
+    "final": 3.5,
+    "tiempoCambio": 0.2,
+    "subir": 6150,
+    "bajar": 3500
+  },
+  "diferencial": {
+    "precarga": 90,
+    "bloqueo": 0.38
+  },
+  "frenos": {
+    "parMaximo": 7100,
+    "repartoDelantero": 0.66,
+    "mano": 2600
+  },
+  "direccion": {
+    "anguloMaximo": 0.6
+  },
+  "turbo": {
+    "refuerzo": 0.3,
+    "retardo": 0.28,
+    "duracion": 5
+  }
+}

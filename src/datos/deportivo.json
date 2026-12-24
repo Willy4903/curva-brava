@@ -1,6 +1,7 @@
 {
   "id": "deportivo",
   "nombre": "Brava S",
+  "lema": "Equilibrado y noble. El mejor para empezar.",
   "masa": 1400,
   "inercia": [2050, 2250, 480],
   "batalla": 2.55,

@@ -89,6 +89,9 @@ export class Vehiculo {
   /** Combustible de 0 a 1. Sin `consume`, no se gasta. */
   combustible = 1;
   consume = false;
+  /** Clima de la pista: agarre del suelo y factor de consumo. */
+  clima = 1;
+  gasto = 1;
   /** Reducción del arrastre por ir detrás de otro auto, de 0 a 1. */
   rebufo = 0;
   velocidad = 0;
@@ -423,7 +426,7 @@ export class Vehiculo {
       if (normal <= 0) r.u = r.v = 0;
 
       const sensibilidad = 1 - goma.sensibilidadCarga * (normal / this.cargaNominal - 1);
-      const mu = goma.agarre[eje] * AGARRE[c.suelo] * Math.max(0.55, sensibilidad);
+      const mu = goma.agarre[eje] * this.clima * AGARRE[c.suelo] * Math.max(0.55, sensibilidad);
       const maxima = mu * normal;
       const B = Math.tan(Math.PI / (2 * goma.forma));
       const curva = uso > 1e-6 ? (Math.sin(goma.forma * Math.atan(B * uso)) / uso) * maxima : 0;
@@ -552,7 +555,7 @@ export class Vehiculo {
     par *= entrega;
     if (this.consume) {
       const potencia = par * Math.max(0, this.rpm) * 0.10472;
-      this.combustible = Math.max(0, this.combustible - ((potencia * (1 + 0.55 * this.presion) + 9000) * dt) / (d.motor.tanque * 1e6));
+      this.combustible = Math.max(0, this.combustible - ((potencia * (1 + 0.55 * this.presion) + 9000) * this.gasto * dt) / (d.motor.tanque * 1e6));
       // Reserva: sin combustible solo queda empuje para llegar despacio a la recarga.
       if (this.combustible === 0) par *= eje * d.radioRueda < 12.5 ? 0.45 : 0;
     }
@@ -578,7 +581,7 @@ export class Vehiculo {
     const d = this.datos;
     const m = this.m;
     const giro = this.angular[0] * m[3] + this.angular[1] * m[4] + this.angular[2] * m[5];
-    const agarre = (d.neumatico.agarre[0] * AGARRE[this.ruedas[0].suelo] * GRAVEDAD) / adelante;
+    const agarre = (d.neumatico.agarre[0] * this.clima * AGARRE[this.ruedas[0].suelo] * GRAVEDAD) / adelante;
     const pedido = acotar((adelante * Math.tan(this.direccion)) / (d.batalla * (1 + 0.0022 * adelante * adelante)), -agarre, agarre);
     const error = giro - pedido;
     const margen = 0.16;

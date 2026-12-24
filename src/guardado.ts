@@ -1,4 +1,7 @@
+import { type Campeonato, interpretarCampeonato } from './carrera/campeonato';
 import type { Vuelta } from './carrera/cronometro';
+import { AMBIENTES, type IdPista } from './datos/ambientes';
+import { AUTOS } from './datos/autos';
 import type { Dificultad } from './ia/rival';
 
 export type Esquema = 'volante' | 'botones' | 'inclinacion';
@@ -16,6 +19,11 @@ export interface Partida {
   controles: Esquema;
   ayudas: NivelAyudas;
   dificultad: Dificultad;
+  /** Última pista y último auto elegidos. */
+  pista: IdPista;
+  auto: string;
+  /** Campeonato en curso, o null si no hay. */
+  campeonato: Campeonato | null;
   manual: boolean;
   trazada: boolean;
   calma: boolean;
@@ -37,7 +45,7 @@ const CLAVE = 'curva-brava.partida';
 
 export function partidaNueva(): Partida {
   return {
-    esquema: ESQUEMA_PARTIDA, controles: 'volante', ayudas: 'completas', dificultad: 'novato', manual: false, trazada: true, calma: false, sonido: 0.8, color: 0,
+    esquema: ESQUEMA_PARTIDA, controles: 'volante', ayudas: 'completas', dificultad: 'novato', pista: 'peru', auto: 'deportivo', campeonato: null, manual: false, trazada: true, calma: false, sonido: 0.8, color: 0,
     sensibilidad: 1, zonaMuerta: 0.05, tamano: 1, opacidad: 0.8, posiciones: {}, records: {}, carreras: {},
   };
 }
@@ -81,6 +89,9 @@ export function interpretarPartida(texto: string | null): Partida {
     controles: uno(d.controles, ['volante', 'botones', 'inclinacion'], n.controles),
     ayudas: uno(d.ayudas, ['completas', 'medias', 'ninguna'], n.ayudas),
     dificultad: uno(d.dificultad, ['novato', 'pro', 'leyenda'], n.dificultad),
+    pista: uno(d.pista, Object.keys(AMBIENTES) as IdPista[], n.pista),
+    auto: uno(d.auto, AUTOS.map((a) => a.id), n.auto),
+    campeonato: interpretarCampeonato(d.campeonato, Object.keys(AMBIENTES).length),
     manual: d.manual === true,
     trazada: d.trazada !== false,
     calma: d.calma === true,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import datosDeportivo from '../../src/datos/deportivo.json';
+import { autoPorId } from '../../src/datos/autos';
 import { validarAuto } from '../../src/datos/esquemas';
 import { densidadAire } from '../../src/fisica/atmosfera';
 import { Plano, Suelo, type Superficie } from '../../src/fisica/superficie';
@@ -178,5 +179,64 @@ describe('Atmósfera', () => {
   it('coincide con la atmósfera estándar', () => {
     expect(densidadAire(0)).toBeCloseTo(1.225, 3);
     expect(densidadAire(3500)).toBeCloseTo(0.863, 2);
+  });
+});
+
+describe.each([
+  ['quebracho', { cien: [3.9, 5.2], maxima: [275, 310], frenado: 38, lateral: [0.95, 1.1] }],
+  ['illapa', { cien: [3, 4.2], maxima: [260, 300], frenado: 31, lateral: [1.25, 1.7] }],
+] as const)('%s: carácter medido', (id, meta) => {
+  it('acelera, corre, frena y gira como corresponde a su ficha', () => {
+    const d = autoPorId(id);
+    const v = new Vehiculo(d);
+    const m = crearMandos();
+    v.colocar(0, 0, 0, 1, plano);
+    const correr = (s: number, cada?: () => boolean | void) => {
+      let t = 0;
+      for (; t < s; t += DT) {
+        v.avanzar(DT, m, AYUDAS_COMPLETAS, plano);
+        if (cada?.() === true) break;
+      }
+      return t;
+    };
+    correr(1);
+    m.acelerador = 1;
+    const cien = correr(20, () => v.velocidad >= 100 / 3.6);
+    // Frenada desde 100 km/h.
+    const z0 = v.pos[2];
+    m.acelerador = 0;
+    m.freno = 1;
+    const v0 = v.velocidad;
+    correr(8, () => v.velocidad < 0.1);
+    const frenado = (v.pos[2] - z0) * (100 / 3.6 / v0) ** 2;
+    m.freno = 0;
+    m.acelerador = 1;
+    correr(80);
+    const maxima = v.velocidad * 3.6;
+    // Curva sostenida cerca de 110 km/h.
+    m.acelerador = 0;
+    m.freno = 0.5;
+    correr(20, () => v.velocidad < 110 / 3.6);
+    m.freno = 0;
+    let lateral = 0;
+    let suma = 0;
+    let n = 0;
+    correr(9, () => {
+      m.direccion = Math.min(0.75, m.direccion + 0.0012);
+      m.acelerador = v.velocidad < 110 / 3.6 ? 0.6 : 0.1;
+      suma += Math.abs(v.angular[1] * v.velocidad) / 9.81;
+      if (++n === 60) {
+        lateral = Math.max(lateral, suma / n);
+        suma = n = 0;
+      }
+    });
+    console.log(`${id}: 0-100 ${cien.toFixed(2)} s, máxima ${maxima.toFixed(0)} km/h, frenado ${frenado.toFixed(1)} m, lateral ${lateral.toFixed(2)} g`);
+    expect(cien).toBeGreaterThan(meta.cien[0]);
+    expect(cien).toBeLessThan(meta.cien[1]);
+    expect(maxima).toBeGreaterThan(meta.maxima[0]);
+    expect(maxima).toBeLessThan(meta.maxima[1]);
+    expect(frenado).toBeLessThan(meta.frenado);
+    expect(lateral).toBeGreaterThan(meta.lateral[0]);
+    expect(lateral).toBeLessThan(meta.lateral[1]);
   });
 });

@@ -45,5 +45,7 @@
     [-307.3, 169.4, 0.8]
   ],
   "sectores": [0.36, 0.7],
-  "recarga": { "desde": 22, "hasta": 262, "ancho": 5.6 }
+  "recarga": { "desde": 22, "hasta": 262, "ancho": 5.6 },
+  "agarre": 1,
+  "consumo": 1
 }

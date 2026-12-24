@@ -1,0 +1,68 @@
+{
+  "id": "illapa",
+  "nombre": "Illapa R",
+  "lema": "Ligero, bajo y pegado al suelo. El más rápido en curva.",
+  "masa": 1120,
+  "inercia": [1550, 1750, 380],
+  "batalla": 2.55,
+  "via": 1.6,
+  "repartoDelantero": 0.45,
+  "alturaCg": 0.38,
+  "radioRueda": 0.335,
+  "inerciaRueda": 1.25,
+  "medidas": [2.0, 1.14, 4.75],
+  "suspension": {
+    "rigidez": [56000, 62000],
+    "amortiguacion": [4600, 5000],
+    "barra": [26000, 17000],
+    "recorrido": 0.17,
+    "reposo": 0.075
+  },
+  "neumatico": {
+    "agarre": [1.3, 1.37],
+    "sensibilidadCarga": 0.11,
+    "deslizamientoPico": 0.095,
+    "derivaPico": 0.118,
+    "forma": 1.42,
+    "rodadura": 0.013
+  },
+  "aero": {
+    "cda": 0.94,
+    "cla": [0.72, 1.02]
+  },
+  "motor": {
+    "curva": [[1000, 230], [2500, 340], [4000, 420], [5500, 455], [6500, 460], [7500, 440], [8200, 400], [8700, 340], [9100, 240]],
+    "ralenti": 1000,
+    "corte": 8800,
+    "inercia": 0.1,
+    "frenoMotor": 58,
+    "eficiencia": 0.88,
+    "salida": 3800,
+    "tanque": 38
+  },
+  "caja": {
+    "marchas": [3.3, 2.3, 1.75, 1.4, 1.14, 0.94],
+    "reversa": 3.3,
+    "final": 3.85,
+    "tiempoCambio": 0.08,
+    "subir": 8450,
+    "bajar": 5400
+  },
+  "diferencial": {
+    "precarga": 90,
+    "bloqueo": 0.38
+  },
+  "frenos": {
+    "parMaximo": 6300,
+    "repartoDelantero": 0.58,
+    "mano": 2600
+  },
+  "direccion": {
+    "anguloMaximo": 0.6
+  },
+  "turbo": {
+    "refuerzo": 0.3,
+    "retardo": 0.28,
+    "duracion": 5
+  }
+}

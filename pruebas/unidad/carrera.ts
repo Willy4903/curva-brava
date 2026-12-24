@@ -1,12 +1,11 @@
 import { expect } from 'vitest';
 import { formatearTiempo } from '../../src/carrera/cronometro';
 import { type AutoEnPista, Sesion } from '../../src/carrera/sesion';
-import datosAuto from '../../src/datos/deportivo.json';
-import { validarAuto, validarCircuito } from '../../src/datos/esquemas';
-import datosPeru from '../../src/datos/peru.json';
+import { autoPorId } from '../../src/datos/autos';
+import { CIRCUITOS } from '../../src/datos/circuitos';
 import type { Dificultad } from '../../src/ia/rival';
 
-export const nuevaSesion = () => new Sesion(validarAuto(datosAuto), validarCircuito(datosPeru));
+export const nuevaSesion = (pista = 'peru', auto = 'deportivo') => new Sesion(autoPorId(auto), CIRCUITOS.find((c) => c.id === pista)!);
 
 export interface Resumen {
   lider: number;
@@ -16,8 +15,8 @@ export interface Resumen {
 }
 
 /** Corre una carrera entera con diez conductores automáticos y comprueba las reglas que valen en toda dificultad. */
-export function carreraCompleta(dificultad: Dificultad, semilla: number): Resumen {
-  const s = nuevaSesion();
+export function carreraCompleta(dificultad: Dificultad, semilla: number, pista = 'peru', auto = 'deportivo'): Resumen {
+  const s = nuevaSesion(pista, auto);
   s.preparar('carrera', dificultad, semilla);
   s.jugador.automatico = true;
   const recarga = s.autos.map(() => 0);
@@ -45,7 +44,7 @@ export function carreraCompleta(dificultad: Dificultad, semilla: number): Resume
   const lider = s.orden[0].final;
   const ultimo = s.orden[9].final;
   const mejorVuelta = Math.min(...s.autos.map((a) => a.cronometro.mejor?.tiempo ?? Infinity));
-  console.log(`${dificultad}: líder ${formatearTiempo(lider)}, último +${(ultimo - lider).toFixed(1)} s, mejor vuelta ${formatearTiempo(mejorVuelta)}, ${cambios} cambios de puesto, ${fuertes} golpes fuertes, recarga ${Math.min(...recarga).toFixed(1)} a ${Math.max(...recarga).toFixed(1)} s, mínimo ${(Math.min(...minimo) * 100).toFixed(0)} %`);
+  console.log(`${pista}, ${auto}, ${dificultad}: líder ${formatearTiempo(lider)}, último +${(ultimo - lider).toFixed(1)} s, mejor vuelta ${formatearTiempo(mejorVuelta)}, ${cambios} cambios de puesto, ${fuertes} golpes fuertes, reubicados ${reubicados}, recarga ${Math.min(...recarga).toFixed(1)} a ${Math.max(...recarga).toFixed(1)} s, mínimo ${(Math.min(...minimo) * 100).toFixed(0)} %`);
   for (const a of s.autos) {
     expect(a.final, `${a.nombre} termina`).toBeGreaterThan(0);
     expect(a.cronometro.vueltas).toBeGreaterThanOrEqual(5);

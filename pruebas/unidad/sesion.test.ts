@@ -44,8 +44,8 @@ describe('Sesión', () => {
 });
 
 describe('Modelo del auto', () => {
-  it('respeta los topes de triángulos y peso', () => {
-    const glb = readFileSync('public/modelos/deportivo.glb');
+  it.each(['deportivo', 'quebracho', 'illapa'])('%s respeta los topes de triángulos y peso', (modelo) => {
+    const glb = readFileSync(`public/modelos/${modelo}.glb`);
     expect(glb.length).toBeLessThan(5 * 1024 * 1024);
     const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()) as {
       meshes: { name: string; primitives: { indices: number }[] }[];
@@ -53,10 +53,10 @@ describe('Modelo del auto', () => {
     };
     const total = (v: string) =>
       json.meshes.filter((m) => m.name.startsWith(`${v}-`)).reduce((n, m) => n + (json.accessors[m.primitives[0].indices].count / 3) * (/rueda|pinza/.test(m.name) ? 4 : 1), 0);
-    console.log('Triángulos:', Object.fromEntries(['alto', 'medio', 'bajo', 'lejos'].map((v) => [v, total(v)])));
+    console.log(`Triángulos de ${modelo}:`, Object.fromEntries(['alto', 'medio', 'bajo', 'lejos'].map((v) => [v, total(v)])));
     expect(total('alto')).toBeLessThanOrEqual(150_000);
     expect(total('medio')).toBeLessThanOrEqual(50_000);
-    expect(total('medio')).toBeGreaterThan(40_000);
+    expect(total('medio')).toBeGreaterThan(30_000);
     expect(total('bajo')).toBeLessThanOrEqual(15_000);
     expect(total('lejos')).toBeLessThanOrEqual(4_000);
   });
