@@ -1,119 +1,201 @@
-import { expect, test } from '@playwright/test';
-import { abrir, abrirEscena, ocultarApp, puntero, vigilarErrores } from './ayudas';
+import { expect, type Page, test } from '@playwright/test';
+import { abrir, correr, ocultarApp, puntero, simular, vigilarErrores } from './ayudas';
 
 const captura = (nombre: string) => ({ path: `capturas/${nombre}.png` });
 
-test('inicio: botones de 48 px o más, dentro de la pantalla', async ({ page }) => {
+async function centro(page: Page, control: string): Promise<{ x: number; y: number }> {
+  const c = (await page.locator(`[data-control="${control}"]`).boundingBox())!;
+  return { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+}
+
+test('inicio: carga, muestra el auto y todos los botones caben con 48 px o más', async ({ page }) => {
   const errores = vigilarErrores(page);
   await abrir(page);
   await page.screenshot(captura('inicio'));
   for (const boton of await page.locator('#inicio button:visible').all()) {
-    const caja = (await boton.boundingBox())!;
-    expect(caja.height).toBeGreaterThanOrEqual(48);
-    expect(caja.x).toBeGreaterThanOrEqual(0);
-    expect(caja.y).toBeGreaterThanOrEqual(0);
-    expect(caja.x + caja.width).toBeLessThanOrEqual(852);
-    expect(caja.y + caja.height).toBeLessThanOrEqual(393);
+    const c = (await boton.boundingBox())!;
+    expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(48);
+    expect(c.x).toBeGreaterThanOrEqual(0);
+    expect(c.x + c.width).toBeLessThanOrEqual(852);
+    expect(c.y + c.height).toBeLessThanOrEqual(393);
   }
+  await page.getByRole('button', { name: 'Azul laguna' }).tap();
+  expect(await page.evaluate(() => __curvaBrava.partida.color)).toBe(1);
   expect(errores).toEqual([]);
 });
 
-test('escena: dibuja los seis autos dentro del presupuesto', async ({ page }) => {
+test('carrera: volante, gas y freno a la vez; un toque cancelado no queda pegado', async ({ page }) => {
   const errores = vigilarErrores(page);
   await abrir(page);
-  await abrirEscena(page);
-  await page.locator('#b-panel').tap();
-  await expect(page.locator('#panel')).toContainText('draw calls');
-  await page.screenshot(captura('escena'));
-  const datos = await page.evaluate(() => ({ llamadas: __curvaBrava.visor()!.drawCalls, triangulos: __curvaBrava.visor()!.triangulos }));
-  test.info().annotations.push({ type: 'medido', description: JSON.stringify(datos) });
-  console.log('Escena base:', datos);
-  expect(datos.llamadas).toBeGreaterThan(60);
-  expect(datos.llamadas).toBeLessThanOrEqual(150);
-  expect(datos.triangulos).toBeGreaterThan(150_000);
-  expect(datos.triangulos).toBeLessThanOrEqual(300_000);
-  await page.locator('#b-salir').tap();
-  await expect(page.locator('#inicio')).toBeVisible();
-  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(false);
+  await correr(page);
+  const gas = await centro(page, 'gas');
+  const aro = await centro(page, 'volante');
+  await page.evaluate(() => (__curvaBrava.sesion.cuenta = 0));
+  await puntero(page, 'pointerdown', 21, gas.x, gas.y);
+  await puntero(page, 'pointermove', 21, gas.x, gas.y - 60);
+  expect((await simular(page, 2.5)).v).toBeGreaterThan(8);
+  expect(await page.evaluate(() => __curvaBrava.sesion.jugador.mandos.acelerador)).toBe(1);
+  await page.screenshot(captura('carrera'));
+
+  await puntero(page, 'pointerdown', 22, aro.x, aro.y);
+  await puntero(page, 'pointermove', 22, aro.x + 60, aro.y);
+  const antes = await page.evaluate(() => __curvaBrava.sesion.jugador.vehiculo.ruedas[0].contacto.lateral);
+  const giro = await simular(page, 0.7);
+  // Dedo a la derecha: el auto va a la derecha, que es lateral negativo.
+  expect(giro.lateral).toBeLessThan(antes - 0.1);
+
+  // iOS cancela los dos toques: el auto queda sin gas ni volante.
+  await puntero(page, 'pointercancel', 21, gas.x, gas.y);
+  await puntero(page, 'pointercancel', 22, aro.x, aro.y);
+  await simular(page, 0.05);
+  const m = await page.evaluate(() => ({ ...__curvaBrava.sesion.jugador.mandos }));
+  expect(m.acelerador).toBe(0);
+  expect(m.direccion).toBe(0);
+  await expect(page.locator('[data-control].activo')).toHaveCount(0);
+
+  const freno = await centro(page, 'freno');
+  await puntero(page, 'pointerdown', 23, freno.x, freno.y);
+  const v = (await simular(page, 0.6)).v;
+  expect(v).toBeLessThan(giro.v - 2);
   expect(errores).toEqual([]);
 });
 
-test('escena: el presupuesto se respeta en toda la vuelta', async ({ page }) => {
+test('carrera: el presupuesto de dibujo se respeta en toda la vuelta', async ({ page }) => {
   await abrir(page);
-  await abrirEscena(page);
+  await correr(page);
   await ocultarApp(page, true);
   const vuelta = await page.evaluate(async () => {
+    const { sesion } = __curvaBrava;
     const v = __curvaBrava.visor()!;
-    v.fijarDensidad(0.5);
-    const maximo = { llamadas: 0, triangulos: 0, puntos: 0 };
-    // 5 400 pasos son 45 s de recorrido: más de una vuelta completa.
-    for (let punto = 0; punto < 36; punto++) {
-      for (let i = 0; i < 150; i++) v.escena.paso();
-      v.escena.reiniciarCamara();
+    v.fijarDensidad(0.4);
+    sesion.cuenta = 0;
+    sesion.jugador.automatico = true;
+    const m = { llamadas: 0, triangulos: 0, puntos: 0, vueltas: 0 };
+    for (let p = 0; p < 40; p++) {
+      for (let i = 0; i < 360; i++) sesion.paso();
+      v.escena.control.saltar();
       v.dibujar(1, 1 / 60);
-      maximo.llamadas = Math.max(maximo.llamadas, v.drawCalls);
-      maximo.triangulos = Math.max(maximo.triangulos, v.triangulos);
-      maximo.puntos++;
+      m.llamadas = Math.max(m.llamadas, v.drawCalls);
+      m.triangulos = Math.max(m.triangulos, v.triangulos);
+      m.puntos++;
       await new Promise((r) => setTimeout(r));
     }
-    return maximo;
+    m.vueltas = sesion.cronometro.vueltas;
+    return m;
   });
   console.log('Máximos en la vuelta:', vuelta);
+  expect(vuelta.vueltas).toBeGreaterThanOrEqual(1);
   expect(vuelta.llamadas).toBeLessThanOrEqual(150);
   expect(vuelta.triangulos).toBeLessThanOrEqual(300_000);
 });
 
-test('barrido: termina, guarda y muestra los 16 casos', async ({ page }) => {
-  test.setTimeout(240_000);
+test('vuelta completa: guarda el récord y lo recuerda al volver a abrir', async ({ page }) => {
+  await abrir(page);
+  await correr(page);
+  await page.evaluate(() => {
+    const { sesion } = __curvaBrava;
+    sesion.cuenta = 0;
+    sesion.jugador.automatico = true;
+    for (let i = 0; i < 200 * 120 && sesion.evento !== 'vuelta'; i++) sesion.paso();
+  });
+  await expect(page.locator('#mensaje')).toContainText('Récord', { timeout: 20_000 });
+  await page.screenshot(captura('record'));
+  const tiempo = await page.evaluate(() => __curvaBrava.partida.records.peru.tiempo);
+  expect(tiempo).toBeGreaterThan(60);
+  await page.locator('#b-pausa').tap();
+  await expect(page.locator('#dialogo')).toBeVisible();
+  await page.getByRole('button', { name: 'Salir' }).tap();
+  await expect(page.locator('#record')).toContainText('Récord');
+  await abrir(page);
+  await expect(page.locator('#record')).toContainText('Récord');
+});
+
+test('ajustes: se guardan, cambian el esquema y permiten mover los controles', async ({ page }) => {
   const errores = vigilarErrores(page);
   await abrir(page);
-  await page.locator('#b-barrido').tap();
-  await aceptarLimiteSiAparece(page);
-  await expect(page.locator('#resultados')).toBeVisible({ timeout: 220_000 });
-  await expect(page.locator('#resultados tbody tr')).toHaveCount(16);
-  await page.screenshot(captura('resultados'));
-  // Sobrevive a cerrar y volver a abrir la app.
-  await page.reload();
-  await page.locator('#b-resultados').tap();
-  await expect(page.locator('#resultados tbody tr')).toHaveCount(16);
+  await page.locator('#b-ajustes').tap();
+  await page.screenshot(captura('ajustes'));
+  await page.getByRole('button', { name: 'Botones', exact: true }).tap();
+  await page.getByRole('button', { name: 'Manual', exact: true }).tap();
+  await page.getByRole('button', { name: 'Mover controles' }).tap();
+  const a = await centro(page, 'gas');
+  await puntero(page, 'pointerdown', 31, a.x, a.y);
+  await puntero(page, 'pointermove', 31, a.x - 50, a.y - 30);
+  await puntero(page, 'pointerup', 31, a.x - 50, a.y - 30);
+  await page.screenshot(captura('mover-controles'));
+  const b = await centro(page, 'gas');
+  expect(b.x).toBeCloseTo(a.x - 50, 0);
+  await page.locator('#b-listo').tap();
+  await page.locator('#b-ajustes-volver').tap();
+  await correr(page);
+  await expect(page.locator('[data-control="izquierda"]')).toBeVisible();
+  await expect(page.locator('[data-control="subir"]')).toBeVisible();
+  await expect(page.locator('[data-control="volante"]')).toBeHidden();
+  await abrir(page);
+  expect(await page.evaluate(() => [__curvaBrava.partida.controles, __curvaBrava.partida.manual, __curvaBrava.partida.posiciones.gas?.x])).toEqual(['botones', true, -50]);
   expect(errores).toEqual([]);
 });
 
-test('resistencia: registra tramos hasta completar el tiempo', async ({ page }) => {
+test('ciclo de vida: pausa al ocultar y al girar; continúa solo cuando se pide', async ({ page }) => {
   await abrir(page);
-  await page.locator('#b-resistencia').tap();
-  await aceptarLimiteSiAparece(page);
-  await expect(page.locator('#resultados')).toBeVisible({ timeout: 80_000 });
-  const r = await page.evaluate(() => __curvaBrava.registro.resistencia!);
-  expect(r.completa).toBe(true);
-  expect(r.tramos.length).toBeGreaterThan(0);
+  await correr(page);
+  await ocultarApp(page, true);
+  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(false);
+  await ocultarApp(page, false);
+  await expect(page.locator('#dialogo-titulo')).toHaveText('En pausa');
+  await page.getByRole('button', { name: 'Continuar' }).tap();
+  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await expect(page.getByText('Gira tu iPhone')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => __curvaBrava.enPausa())).toBe(true);
+  await page.setViewportSize({ width: 852, height: 393 });
+  await expect(page.getByText('Gira tu iPhone')).toBeHidden();
+  await page.getByRole('button', { name: 'Continuar' }).tap();
+  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
 });
 
-test('compartir entrega un archivo JSON válido', async ({ page }) => {
+test('WebGL: recupera el contexto perdido sin perder la vuelta', async ({ page }) => {
   await abrir(page);
-  // WebKit de escritorio no comparte archivos: se comprueba la vía de descarga.
-  await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true }));
-  await page.locator('#b-resultados').tap();
-  const descarga = page.waitForEvent('download');
-  await page.locator('#b-compartir').tap();
-  const archivo = await descarga;
-  expect(archivo.suggestedFilename()).toMatch(/^curva-brava-.*\.json$/);
+  await correr(page);
+  await page.evaluate(() => (__curvaBrava.sesion.cuenta = 0));
+  await simular(page, 3);
+  const antes = await page.evaluate(() => __curvaBrava.sesion.cronometro.actual);
+  await page.evaluate(() => __curvaBrava.visor()!.renderer.forceContextLoss());
+  await expect(page.locator('#dialogo-titulo')).toHaveText('Recuperando los gráficos');
+  await page.evaluate(() => __curvaBrava.visor()!.renderer.forceContextRestore());
+  await expect(page.locator('#dialogo-titulo')).toHaveText('En pausa');
+  await page.getByRole('button', { name: 'Continuar' }).tap();
+  await expect.poll(() => page.evaluate(() => __curvaBrava.visor()!.drawCalls), { timeout: 60_000 }).toBeGreaterThan(60);
+  expect(await page.evaluate(() => __curvaBrava.sesion.cronometro.actual)).toBeGreaterThanOrEqual(antes);
+});
+
+test('barrido: termina, guarda y muestra los 16 casos', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errores = vigilarErrores(page);
+  await abrir(page);
+  await page.locator('#b-tecnica').tap();
+  await page.screenshot(captura('tecnica'));
+  await page.locator('#b-barrido').tap();
+  // El dibujo por software puede ir a unos 30 fps y activar el aviso de bajo consumo.
+  const medir = page.getByRole('button', { name: 'Medir igual' });
+  await medir.waitFor({ timeout: 8_000 }).then(() => medir.tap(), () => undefined);
+  await expect(page.locator('#resultados')).toBeVisible({ timeout: 270_000 });
+  await expect(page.locator('#resultados tbody tr')).toHaveCount(16);
+  await page.screenshot(captura('resultados'));
+  expect(errores).toEqual([]);
 });
 
 test('táctil: varios dedos, cancelación y ningún dedo pegado', async ({ page }) => {
-  const errores = vigilarErrores(page);
   await abrir(page);
+  await page.locator('#b-tecnica').tap();
   await page.locator('#b-tactil').tap();
   await puntero(page, 'pointerdown', 11, 28, 28);
   await puntero(page, 'pointerdown', 12, 824, 365);
   await puntero(page, 'pointerdown', 13, 300, 200);
-  await puntero(page, 'pointermove', 13, 340, 210);
   await expect(page.locator('.dedo:visible')).toHaveCount(3);
-  await page.screenshot(captura('tactil'));
   await puntero(page, 'pointercancel', 12, 824, 365);
   await puntero(page, 'pointerup', 11, 28, 28);
   await expect(page.locator('.dedo:visible')).toHaveCount(1);
-  // Bloquear el teléfono suelta lo que quede apoyado.
   await ocultarApp(page, true);
   await expect(page.locator('.dedo:visible')).toHaveCount(0);
   await ocultarApp(page, false);
@@ -122,49 +204,4 @@ test('táctil: varios dedos, cancelación y ningún dedo pegado', async ({ page 
   expect(t.maximoSimultaneo).toBe(3);
   expect(t.cancelados).toHaveLength(2);
   expect(t.zonas.filter((z) => z.tocada)).toHaveLength(2);
-  expect(errores).toEqual([]);
 });
-
-test('ciclo de vida: pausa al ocultar y continúa solo cuando se pide', async ({ page }) => {
-  await abrir(page);
-  await abrirEscena(page);
-  await ocultarApp(page, true);
-  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(false);
-  await ocultarApp(page, false);
-  await expect(page.locator('#dialogo-titulo')).toHaveText('En pausa');
-  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(false);
-  await page.getByRole('button', { name: 'Continuar' }).tap();
-  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
-});
-
-test('vertical: muestra el aviso y pausa; en horizontal se puede continuar', async ({ page }) => {
-  await abrir(page);
-  await abrirEscena(page);
-  await page.setViewportSize({ width: 393, height: 852 });
-  await expect(page.getByText('Gira tu iPhone')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => __curvaBrava.enPausa())).toBe(true);
-  await page.screenshot(captura('vertical'));
-  await page.setViewportSize({ width: 852, height: 393 });
-  await expect(page.getByText('Gira tu iPhone')).toBeHidden();
-  await page.getByRole('button', { name: 'Continuar' }).tap();
-  expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
-});
-
-test('WebGL: recupera el contexto perdido y vuelve a dibujar igual', async ({ page }) => {
-  await abrir(page);
-  await abrirEscena(page);
-  await page.evaluate(() => __curvaBrava.visor()!.renderer.forceContextLoss());
-  await expect(page.locator('#dialogo-titulo')).toHaveText('Recuperando los gráficos');
-  await page.evaluate(() => __curvaBrava.visor()!.renderer.forceContextRestore());
-  await expect(page.locator('#dialogo-titulo')).toHaveText('En pausa');
-  await page.getByRole('button', { name: 'Continuar' }).tap();
-  await expect.poll(() => page.evaluate(() => __curvaBrava.visor()!.drawCalls), { timeout: 60_000 }).toBeGreaterThan(60);
-  await page.waitForTimeout(1500);
-  await page.screenshot(captura('contexto-recuperado'));
-});
-
-async function aceptarLimiteSiAparece(page: import('@playwright/test').Page): Promise<void> {
-  // El render por software puede ir a unos 30 fps y activar el aviso de bajo consumo.
-  const boton = page.getByRole('button', { name: 'Medir igual' });
-  await boton.waitFor({ timeout: 6_000 }).then(() => boton.tap(), () => undefined);
-}

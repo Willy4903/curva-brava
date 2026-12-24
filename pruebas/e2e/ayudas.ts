@@ -1,10 +1,20 @@
 import { expect, type Page } from '@playwright/test';
+import type { Sesion } from '../../src/carrera/sesion';
+import type { Controles } from '../../src/entrada/controles';
+import type { Partida } from '../../src/guardado';
+import type { Visor } from '../../src/render/visor';
+import type { Registro } from '../../src/rendimiento/registro';
 
 export interface ControlPrueba {
-  visor(): { drawCalls: number; triangulos: number; fijarDensidad(d: number): void; dibujar(alfa: number, dt: number): void; escena: { paso(): void; reiniciarCamara(): void; trazado: { longitud: number } }; renderer: { forceContextLoss(): void; forceContextRestore(): void } } | undefined;
-  registro: { barrido?: { completo: boolean; casos: { drawCalls: number; triangulos: number }[] }; resistencia?: { completa: boolean; tramos: unknown[] }; tactil?: { maximoSimultaneo: number; cancelados: unknown[]; zonas: { tocada: boolean }[] } };
+  visor(): Visor | undefined;
+  sesion: Sesion;
+  registro: Registro;
+  partida: Partida;
+  controles: Controles;
   activo(): boolean;
   enPausa(): boolean;
+  modo(): string;
+  pausar(): void;
 }
 
 declare global {
@@ -16,19 +26,34 @@ export function vigilarErrores(page: Page): string[] {
   const errores: string[] = [];
   page.on('pageerror', (e) => errores.push(e.message));
   page.on('console', (m) => {
+    // Aviso del dibujante por software de las pruebas; un teléfono tiene la extensión.
+    if (m.text().includes('KHR_parallel_shader_compile') || m.text().includes('GPU stall')) return;
     if (m.type() === 'error' || m.type() === 'warning') errores.push(`${m.type()}: ${m.text()}`);
   });
   return errores;
 }
 
-export async function abrir(page: Page): Promise<void> {
-  await page.goto('./?prueba=1');
-  await expect(page.locator('h1')).toBeVisible();
+export async function abrir(page: Page, url = './?prueba=1'): Promise<void> {
+  await page.goto(url);
+  await expect(page.locator('#carga')).toHaveCount(0, { timeout: 80_000 });
 }
 
-export async function abrirEscena(page: Page): Promise<void> {
-  await page.locator('#b-escena').tap();
-  await expect.poll(() => page.evaluate(() => __curvaBrava.activo() && (__curvaBrava.visor()?.drawCalls ?? 0) > 0), { timeout: 60_000 }).toBe(true);
+export async function correr(page: Page): Promise<void> {
+  await page.locator('#b-correr').tap();
+  await expect.poll(() => page.evaluate(() => __curvaBrava.modo() === 'carrera' && __curvaBrava.activo())).toBe(true);
+}
+
+/** Avanza la simulación sin depender de la velocidad del dibujo por software. */
+export function simular(page: Page, segundos: number): Promise<{ v: number; lateral: number; x: number }> {
+  return page.evaluate((segundos) => {
+    const { sesion, controles } = __curvaBrava;
+    const j = sesion.jugador;
+    for (let i = 0; i < segundos * 120; i++) {
+      controles.leer(j.mandos, 1 / 120);
+      sesion.paso();
+    }
+    return { v: j.vehiculo.velocidad, lateral: j.vehiculo.ruedas[0].contacto.lateral, x: j.vehiculo.pos[0] };
+  }, segundos);
 }
 
 /** Envía un evento de puntero sintético, para simular varios dedos y cancelaciones. */

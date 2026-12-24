@@ -4,11 +4,12 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { abrir, correr } from './ayudas';
 
 // Imita GitHub Pages: sitio estático dentro de una subcarpeta y sin cabeceras propias.
 const RUTA = '/curva-brava/';
 const TIPOS: Record<string, string> = {
-  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream',
 };
 
 test.skip(!!process.env.URL_PUBLICADA, 'Usa su propio servidor local');
@@ -46,29 +47,30 @@ test.afterEach(async () => {
   rmSync(carpeta, { recursive: true, force: true });
 });
 
-test('tras la primera carga funciona con el servidor apagado, escena incluida', async ({ page }) => {
+test('tras la primera carga se puede correr con el servidor apagado', async ({ page }) => {
   await page.goto(url);
-  await expect(page.locator('#est-offline')).toHaveText('Listo');
+  await expect(page.locator('#est-offline')).toHaveText('Listo', { timeout: 60_000 });
   await apagar();
-  await page.goto(`${url}?prueba=1`);
-  await expect(page.locator('h1')).toBeVisible();
-  await page.locator('#b-escena').tap();
+  await abrir(page, `${url}?prueba=1`);
+  await correr(page);
   await expect.poll(() => page.evaluate(() => __curvaBrava.visor()?.drawCalls ?? 0), { timeout: 60_000 }).toBeGreaterThan(60);
 });
 
 test('avisa de una versión nueva y solo la aplica al aceptarla', async ({ page }) => {
   await page.goto(url);
-  await expect(page.locator('#est-offline')).toHaveText('Listo');
+  await expect(page.locator('#est-offline')).toHaveText('Listo', { timeout: 60_000 });
   await expect(page.locator('#actualizacion')).toBeHidden();
 
-  writeFileSync(join(carpeta, 'index.html'), readFileSync(join(carpeta, 'index.html'), 'utf8').replace('Fase 0: prueba técnica', 'Versión nueva publicada'));
+  writeFileSync(join(carpeta, 'index.html'), readFileSync(join(carpeta, 'index.html'), 'utf8').replace('>Pruebas técnicas</h2>', '>Versión nueva publicada</h2>'));
   writeFileSync(join(carpeta, 'sw.js'), readFileSync(join(carpeta, 'sw.js'), 'utf8').replace(/VERSION = '\w+'/, "VERSION = 'nueva'"));
   await page.reload();
-  await expect(page.locator('#actualizacion')).toBeVisible();
+  // La escena 3D carga a la vez y, sin GPU, ocupa el hilo principal varios segundos.
+  await expect(page.locator('#actualizacion')).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: 'capturas/actualizacion.png' });
-  await expect(page.locator('.fase')).toHaveText('Fase 0: prueba técnica');
+  await expect(page.locator('#tecnica h2')).toHaveText('Pruebas técnicas');
 
+  await expect(page.locator('#carga')).toHaveCount(0, { timeout: 80_000 });
   await page.locator('#b-actualizar').tap();
-  await expect(page.locator('.fase')).toHaveText('Versión nueva publicada');
+  await expect(page.locator('#tecnica h2')).toHaveText('Versión nueva publicada');
   await expect(page.locator('#actualizacion')).toBeHidden();
 });
