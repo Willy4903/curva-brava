@@ -11,6 +11,7 @@ import {
   Float32BufferAttribute,
   Group,
   IcosahedronGeometry,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -19,16 +20,18 @@ import {
   PlaneGeometry,
   Quaternion,
   ShaderMaterial,
-  SphereGeometry,
   SRGBColorSpace,
   Vector2,
   Vector3,
 } from 'three';
 import { ANCHO_PIANO, type Pista, SEPARADOR } from '../circuito/pista';
+import { crearFarolas } from '../circuito/farolas';
+import type { IdPista } from '../datos/ambientes';
 import { crearAleatorio } from '../nucleo/aleatorio';
 import { CAPA_SOMBRA } from './capas';
+import { atributoEspecie, balizas, crearFaroles, crearMar, decorar, type Obra } from './decorado';
 import { colorear, unir } from './geometria';
-import { conLuzHorneada, materialTerreno } from './materiales';
+import { conFaros, conLuzHorneada, materialTerreno } from './materiales';
 import { alturaTerreno, luzEn, type RecursosMundo } from './recursos';
 
 const METROS_ASFALTO = 23;
@@ -69,7 +72,7 @@ function cinta(pista: Pista, desde: number, hasta: number, paso: number, perfil:
   return g;
 }
 
-function rotulos(): CanvasTexture {
+function rotulos(pista: Pista, telas: readonly string[]): CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 512;
@@ -84,8 +87,8 @@ function rotulos(): CanvasTexture {
   g.font = '900 104px "Arial Narrow", Arial, sans-serif';
   g.fillText('CURVA BRAVA', 34, 84);
   g.font = '700 40px Arial, sans-serif';
-  g.fillText('PERÚ', 770, 58);
-  g.fillText('3 500 m', 770, 108);
+  g.fillText(pista.datos.pais.toUpperCase(), 770, 58);
+  g.fillText(`${pista.datos.altitud.toLocaleString('es-PE').replace(',', ' ')} m`, 770, 108);
   g.fillStyle = '#f2c21a';
   g.fillRect(0, 192, 256, 256);
   g.fillStyle = '#111';
@@ -115,10 +118,9 @@ function rotulos(): CanvasTexture {
   g.font = '900 52px "Arial Narrow", Arial, sans-serif';
   g.fillText('RECARGA    RECARGA', 40, 482);
   // Tejido de rombos escalonados, de diseño propio.
-  const tonos = ['#b3121d', '#e9a02c', '#1c7a5e', '#5b2a6e', '#e9532a', '#f4efe6'];
   for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) {
     const d = Math.abs((x % 8) - 3.5) + Math.abs((y % 8) - 3.5);
-    g.fillStyle = tonos[Math.floor(d) % 6];
+    g.fillStyle = telas[Math.floor(d) % 6];
     g.fillRect(640 + x * 12, 192 + y * 16, 12, 16);
   }
   const t = new CanvasTexture(c);
@@ -135,53 +137,33 @@ function plano(w: number, h: number, [x, y, a, b]: readonly [number, number, num
   return g;
 }
 
-function llama(lana: number): BufferGeometry {
-  const p: BufferGeometry[] = [];
-  const poner = (g: BufferGeometry, color: number, x: number, y: number, z: number) => p.push(colorear(g.translate(x, y, z), color));
-  poner(new SphereGeometry(0.34, 12, 9).scale(0.86, 0.92, 1.5), lana, 0, 0.98, 0);
-  poner(new CylinderGeometry(0.11, 0.19, 0.78, 9).rotateX(0.32), lana, 0, 1.45, 0.5);
-  poner(new SphereGeometry(0.13, 10, 8).scale(0.85, 0.85, 1.35), lana, 0, 1.86, 0.68);
-  poner(new BoxGeometry(0.1, 0.09, 0.1), 0x3a2c22, 0, 1.82, 0.85);
-  for (const x of [-0.055, 0.055]) poner(new ConeGeometry(0.035, 0.2, 5), lana, x, 2.03, 0.6);
-  for (const x of [-0.16, 0.16]) for (const z of [-0.34, 0.34]) poner(new CylinderGeometry(0.065, 0.045, 0.72, 7), lana, x, 0.36, z);
-  poner(new SphereGeometry(0.1, 8, 6), lana, 0, 1.08, -0.55);
-  return unir(p);
-}
+/** Árboles por pista: cantidad, proporción de la primera especie, y alto mínimo, alto máximo y distancia al muro de cada una. */
+const ARBOLES: Partial<Record<IdPista, { n: number; mezcla: number; altos: readonly [readonly [number, number], readonly [number, number]]; cerca: readonly [number, number]; lejos: number }>> = {
+  brasil: { n: 1000, mezcla: 0.6, altos: [[13, 23], [8, 14]], cerca: [5, 2.5], lejos: 130 },
+  italia: { n: 420, mezcla: 0.55, altos: [[7, 12], [7, 11]], cerca: [2.5, 5], lejos: 120 },
+  islandia: { n: 620, mezcla: 0.16, altos: [[2, 3.6], [1.1, 1.9]], cerca: [2.5, 0.8], lejos: 60 },
+  japon: { n: 950, mezcla: 0.7, altos: [[11, 20], [6, 9.5]], cerca: [5, 2.6], lejos: 125 },
+  namibia: { n: 170, mezcla: 0.55, altos: [[5, 8], [4, 7]], cerca: [4, 4], lejos: 100 },
+};
+/** Rocas por zona: abundan en la puna y en la lava. */
+const ROCAS: Record<IdPista, number> = { peru: 60, brasil: 14, italia: 26, islandia: 60, japon: 16, namibia: 34 };
+/** Matas bajas respecto de Perú. */
+const MATAS: Record<IdPista, number> = { peru: 1, brasil: 1.25, italia: 0.8, islandia: 0.7, japon: 1, namibia: 0.45 };
+/** Paleta de las banderolas. */
+const TELAS: Record<IdPista, readonly string[]> = {
+  peru: ['#b3121d', '#e9a02c', '#1c7a5e', '#5b2a6e', '#e9532a', '#f4efe6'],
+  brasil: ['#0f7a4a', '#f0c22e', '#1a4f9c', '#f4efe6', '#2fa36b', '#e9532a'],
+  italia: ['#e8dcc0', '#c4563a', '#2f6f8f', '#e3b04b', '#5d7f4a', '#f4efe6'],
+  islandia: ['#16304a', '#d9e4ea', '#b3302a', '#4d7f94', '#e9a02c', '#0f1c2a'],
+  japon: ['#a8301c', '#f4efe6', '#1f2f4f', '#d98a9c', '#101317', '#e9a02c'],
+  namibia: ['#d9772e', '#2f4f7f', '#f0d9a8', '#8c2f1c', '#4f7a4a', '#101317'],
+};
 
-function casa(ancho: number, largo: number): BufferGeometry {
-  const muro = 0xa87a55;
-  const p: BufferGeometry[] = [colorear(new BoxGeometry(ancho, 2.7, largo).translate(0, 1.35, 0), muro), colorear(new BoxGeometry(ancho + 0.1, 0.5, largo + 0.1).translate(0, 0.25, 0), 0x6e6258)];
-  // Techo a dos aguas con tejas onduladas.
-  const techo = new PlaneGeometry(1, 1, 26, 3);
-  const q = techo.getAttribute('position');
-  const lado = (s: number) => {
-    const g = techo.clone();
-    const a = g.getAttribute('position');
-    for (let i = 0; i < a.count; i++) {
-      const u = q.getX(i) + 0.5;
-      const v = q.getY(i) + 0.5;
-      a.setXYZ(i, s * (1 - v) * (ancho / 2 + 0.45), 2.62 + v * ancho * 0.27 + Math.abs(Math.sin(u * 26 * Math.PI)) * 0.07, (u - 0.5) * (largo + 0.8) * -s);
-    }
-    g.computeVertexNormals();
-    return colorear(g, 0x8c4327);
-  };
-  p.push(lado(1), lado(-1));
-  for (const s of [-1, 1]) {
-    const hastial = new BufferGeometry();
-    hastial.setAttribute('position', new Float32BufferAttribute([-ancho / 2, 2.7, (s * largo) / 2, ancho / 2, 2.7, (s * largo) / 2, 0, 2.7 + ancho * 0.25, (s * largo) / 2], 3));
-    hastial.setAttribute('uv', new Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
-    hastial.setIndex(s > 0 ? [0, 1, 2] : [1, 0, 2]);
-    hastial.computeVertexNormals();
-    p.push(colorear(hastial, muro));
-  }
-  p.push(colorear(new BoxGeometry(0.12, 1.95, 0.95).translate(ancho / 2 + 0.02, 0.98, largo * 0.12), 0x2c5f73), colorear(new BoxGeometry(0.1, 0.8, 0.8).translate(ancho / 2 + 0.02, 1.55, -largo * 0.25), 0x1a1512));
-  return unir(p.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
-
-/** Paisaje andino de la pista de Perú. Todo es geometría o textura propia. */
-export class MundoPeru {
+/** Paisaje de una pista. Todo es geometría o textura propia. */
+export class Mundo {
   readonly grupo = new Group();
   /** Uniformes de la línea de trazada: velocidad del auto y visibilidad. */
+  readonly tiempo = { value: 0 };
   readonly trazada = { uVelocidad: { value: 0 }, uAuto: { value: new Vector3() } };
   readonly lineaTrazada: Mesh;
   private readonly matas: { malla: InstancedMesh; total: number }[] = [];
@@ -196,7 +178,9 @@ export class MundoPeru {
     this.crearPista();
     this.crearTerreno();
     this.crearMatas();
+    this.crearArboles();
     this.crearRocas();
+    if (r.id === 'italia') this.grupo.add(crearMar(r.ambiente.sol, this.tiempo));
     this.crearConstrucciones();
     this.crearExtras();
     this.lineaTrazada = this.crearLinea(ideal);
@@ -209,7 +193,8 @@ export class MundoPeru {
   private crearPista(): void {
     const { pista: p, r } = this;
     const m = p.medio;
-    const asfalto = conLuzHorneada(new MeshStandardMaterial({ map: r.asfalto, normalMap: r.asfaltoN, normalScale: new Vector2(0.9, 0.9), roughness: 0.82, envMapIntensity: 0.55 }), r);
+    const { mojado } = r.ambiente;
+    const asfalto = conLuzHorneada(new MeshStandardMaterial({ map: r.asfalto, normalMap: r.asfaltoN, normalScale: new Vector2(0.9, 0.9), color: r.ambiente.asfalto, roughness: 0.82, envMapIntensity: 0.55 + 0.45 * mojado }), r, mojado);
     const berma = conLuzHorneada(new MeshStandardMaterial({ map: r.berma, normalMap: r.bermaN, normalScale: new Vector2(1.2, 1.2), roughness: 1, envMapIntensity: 0.5 }), r);
     const piedra = conLuzHorneada(new MeshStandardMaterial({ map: r.muro, normalMap: r.muroN, normalScale: new Vector2(1.5, 1.5), roughness: 0.95, envMapIntensity: 0.5 }), r);
     const piano = conLuzHorneada(new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.6 }), r);
@@ -361,7 +346,7 @@ export class MundoPeru {
     const c: number[] = [];
     const ind: number[] = [];
     const lados = 72;
-    const bruma = new Color(0x8f9478);
+    const bruma = new Color(r.ambiente.horizonte);
     for (let j = 0; j <= 4; j++) for (let i = 0; i <= lados; i++) {
       const a = (i / lados) * Math.PI * 2;
       const cua = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
@@ -384,16 +369,68 @@ export class MundoPeru {
   }
 
   /** Punto al azar fuera de los muros, a una distancia dada del borde, sin caer sobre otro tramo. */
-  private sembrar(azar: () => number, desde: number, minimo: number, maximo: number, salida: Vector3): boolean {
+  private sembrar(azar: () => number, desde: number, minimo: number, maximo: number, salida: Vector3, holgura = 0): boolean {
     const p = this.pista;
     const s = desde * p.longitud;
     const izq = azar() < 0.5;
     const l = (p.valor(izq ? p.muroIzq : p.muroDer, s) + minimo + azar() ** 1.8 * (maximo - minimo)) * (izq ? 1 : -1);
     salida.x = p.valor(p.x, s) + p.valor(p.tz, s) * l;
     salida.z = p.valor(p.z, s) - p.valor(p.tx, s) * l;
-    for (let i = 0; i < p.n; i += 4) if ((p.x[i] - salida.x) ** 2 + (p.z[i] - salida.z) ** 2 < (p.medio + 6.5) ** 2) return false;
+    for (let i = 0; i < p.n; i += 4) if ((p.x[i] - salida.x) ** 2 + (p.z[i] - salida.z) ** 2 < (p.medio + 6.5 + holgura) ** 2) return false;
     salida.y = alturaTerreno(this.r.alturas, salida.x, salida.z);
-    return true;
+    // Nada crece bajo el nivel del mar.
+    return this.r.id !== 'italia' || salida.y > 2.5;
+  }
+
+  /** Color de una tarjeta según la luz precalculada de donde crece: cielo, sol o luna, y farolas. */
+  private luzPlanta(pos: Vector3, azar: () => number, color: Color): Color {
+    const { ambiente: a } = this.r;
+    const k = 0.8 + azar() * 0.3;
+    const sol = luzEn(this.r, pos.x, pos.z, 0);
+    const matiz = 0.96 + azar() * 0.08;
+    if (a.noche > 0) {
+      const farol = new Color(a.farol);
+      const f = luzEn(this.r, pos.x, pos.z, 2) * 0.7;
+      const l = (0.24 + 0.2 * sol) * k;
+      return color.setRGB(l * 0.72 + farol.r * f, l * 0.95 * matiz + farol.g * f, l * 1.25 + farol.b * f);
+    }
+    const l = a.lluvia ? 1.02 * k : 0.34 + 0.72 * sol * k;
+    const c = new Color(a.colorSol);
+    return color.setRGB(l * (0.5 + 0.5 * c.r), l * matiz * (0.5 + 0.5 * c.g), l * 0.96 * (0.5 + 0.5 * c.b));
+  }
+
+  private crearArboles(): void {
+    const datos = ARBOLES[this.r.id];
+    if (!datos || !this.r.plantas) return;
+    const azar = crearAleatorio(77);
+    const planos = [0, 1].map((i) => new PlaneGeometry(0.5, 1).translate(0, 0.49, 0).rotateY((i * Math.PI) / 2));
+    const mat = conFaros(new MeshBasicMaterial({ map: this.r.plantas, alphaTest: 0.4, side: DoubleSide, toneMapped: false }), true);
+    const sectores = 6;
+    const n = Math.ceil(datos.n / sectores);
+    const M = new Matrix4();
+    const pos = new Vector3();
+    const giro = new Quaternion();
+    const eje = new Vector3(0, 1, 0);
+    const esc = new Vector3();
+    const color = new Color();
+    const base = unir(planos);
+    for (let q = 0; q < sectores; q++) {
+      const g = base.clone();
+      const especie = atributoEspecie(n, azar, datos.mezcla);
+      g.setAttribute('especie', new InstancedBufferAttribute(especie.array, 1));
+      const malla = new InstancedMesh(g, mat, n);
+      for (let i = 0; i < n; ) {
+        const e = especie.getX(i);
+        const [bajo, alto] = datos.altos[e];
+        if (!this.sembrar(azar, (q + azar()) / sectores, datos.cerca[e], datos.lejos, pos, 3)) continue;
+        const h = bajo + azar() * (alto - bajo);
+        pos.y -= h * 0.012;
+        malla.setMatrixAt(i, M.compose(pos, giro.setFromAxisAngle(eje, azar() * 6.28), esc.set(h * (0.9 + azar() * 0.25), h, h)));
+        malla.setColorAt(i++, this.luzPlanta(pos, azar, color));
+      }
+      malla.computeBoundingSphere();
+      this.grupo.add(malla);
+    }
   }
 
   private crearMatas(): void {
@@ -401,9 +438,10 @@ export class MundoPeru {
     const cruz: BufferGeometry[] = [];
     for (let i = 0; i < 2; i++) cruz.push(new PlaneGeometry(1.25, 1).translate(0, 0.46, 0).rotateY((i * Math.PI) / 2));
     const g = unir(cruz);
-    const mat = new MeshBasicMaterial({ map: this.r.ichu, alphaTest: 0.42, side: DoubleSide, toneMapped: false });
-    const sectores = 12;
-    const total = Math.ceil((ICHU_BASE * VEGETACION_MAXIMA) / sectores);
+    const mat = conFaros(new MeshBasicMaterial({ map: this.r.mata, alphaTest: 0.42, side: DoubleSide, toneMapped: false }), false);
+    const proporcion = MATAS[this.r.id];
+    const sectores = 8;
+    const total = Math.ceil((ICHU_BASE * proporcion * VEGETACION_MAXIMA) / sectores);
     const M = new Matrix4();
     const pos = new Vector3();
     const giro = new Quaternion();
@@ -418,8 +456,7 @@ export class MundoPeru {
         pos.y -= 0.06;
         malla.setMatrixAt(i, M.compose(pos, giro.setFromAxisAngle(eje, azar() * 6.28), esc.set(e, e * (0.8 + azar() * 0.4), e)));
         // La mata toma la luz precalculada de donde crece.
-        const l = 0.34 + 0.72 * luzEn(this.r, pos.x, pos.z, 0) * (0.8 + azar() * 0.3);
-        malla.setColorAt(i++, color.setRGB(l, l * (0.96 + azar() * 0.08), l * 0.96));
+        malla.setColorAt(i++, this.luzPlanta(pos, azar, color));
       }
       malla.computeBoundingSphere();
       this.matas.push({ malla, total });
@@ -457,10 +494,11 @@ export class MundoPeru {
       formas.push(g);
     }
     // Geometría fija por zona: se descarta lo que no se ve y las tres formas comparten draw call.
-    const zonas = 10;
+    // Con pocas rocas conviene agruparlas en menos mallas.
+    const zonas = ROCAS[this.r.id] > 40 ? 9 : 4;
     for (let q = 0; q < zonas; q++) {
       const rocas: BufferGeometry[] = [];
-      while (rocas.length < 60) {
+      while (rocas.length < (ROCAS[this.r.id] * 10) / zonas) {
         if (!this.sembrar(azar, (q + azar()) / zonas, 1.5, 85, pos)) continue;
         const e = 0.22 + azar() ** 3.2 * 2.9;
         pos.y += e * 0.12;
@@ -476,7 +514,7 @@ export class MundoPeru {
     const azar = crearAleatorio(5);
     const colorido = conLuzHorneada(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: 0.55 }), r);
     const metal = conLuzHorneada(new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.65 }), r);
-    const atlas = rotulos();
+    const atlas = rotulos(p, TELAS[r.id]);
     const cartel = conLuzHorneada(new MeshStandardMaterial({ map: atlas, roughness: 0.65, side: DoubleSide, envMapIntensity: 0.6 }), r);
     const ubicar = (g: BufferGeometry, s: number, lateral: number, alto: number, giro = 0): BufferGeometry => {
       const x = p.valor(p.x, s) + p.valor(p.tz, s) * lateral;
@@ -591,27 +629,29 @@ export class MundoPeru {
     poner([...carteles, ...tela, ...letreros], cartel);
     poner(mastiles, metal);
 
-    // Caserío de adobe junto a la recta y llamas pastando.
-    const casas: BufferGeometry[] = surtidores;
-    for (const [s, l, w, d, a] of [[60, 24, 5, 8, 0.1], [78, 27, 4.5, 6.5, -0.3], [44, 33, 4.5, 7, 1.4], [98, 25, 5, 9, 0.2], [66, 41, 4, 6, 0.8], [120, 30, 4.6, 7, -0.1], [-160, 26, 5, 8, 0.2], [-182, 30, 4.4, 6.4, -0.5], [1010, 26, 4.6, 7, 0.3], [1032, 31, 4.2, 6, -0.4]] as const) {
-      const q = p.normalizar(s);
-      const x = p.valor(p.x, q) + p.valor(p.tz, q) * l;
-      const z = p.valor(p.z, q) - p.valor(p.tx, q) * l;
-      casas.push(casa(w, d).rotateY(Math.atan2(p.valor(p.tx, q), p.valor(p.tz, q)) + Math.PI + a).translate(x, alturaTerreno(r.alturas, x, z) - 0.35, z));
-    }
-    poner(casas, colorido);
-    const pos = new Vector3();
-    const lanas = [0xe6dcc8, 0x8a5f3c, 0xf0e9da, 0x4a3427, 0xb98d5f].map(llama);
-    for (const s of [300, 640, 905, 1290, 1720, 2060, 2380]) {
-      // Una malla por grupo: las llamas del otro lado de la pista no se dibujan.
-      const rebano: BufferGeometry[] = [];
-      while (rebano.length < 5) {
-      if (!this.sembrar(azar, p.normalizar(s + azar() * 34) / p.longitud, 3, 24, pos)) continue;
-      const e = 0.8 + azar() * 0.25;
-      rebano.push(lanas[Math.floor(azar() * 5)].clone().scale(e, e, e).rotateY(azar() * 6.28).translate(pos.x, pos.y - 0.03, pos.z));
-      }
-      poner(rebano, colorido);
-    }
+    const obra: Obra = {
+      azar,
+      terreno: (g, s, l, giro = 0, hundir = 0) => {
+        const q = p.normalizar(s);
+        const x = p.valor(p.x, q) + p.valor(p.tz, q) * l;
+        const z = p.valor(p.z, q) - p.valor(p.tx, q) * l;
+        return g.rotateY(Math.atan2(p.valor(p.tx, q), p.valor(p.tz, q)) + giro).translate(x, alturaTerreno(r.alturas, x, z) - hundir, z);
+      },
+      pista: (g, s, l, alto = 0, giro = 0) => ubicar(g, p.normalizar(s), l, alto, giro),
+      libre: (s, minimo, maximo, salida) => this.sembrar(azar, p.normalizar(s) / p.longitud, minimo, maximo, salida),
+      muroIzq: (s) => p.valor(p.muroIzq, s),
+      muroDer: (s) => p.valor(p.muroDer, s),
+    };
+    const { grupos, luces } = decorar(r.id, obra);
+    poner(surtidores, colorido);
+    for (const g of grupos) poner(g, colorido);
+
+    const { noche, farol } = r.ambiente;
+    const { postes: astas, globos, brillo } = crearFaroles(crearFarolas(p, noche), farol, r.id === 'japon');
+    poner(astas, metal);
+    if (noche > 0) luces.push(...globos, ...balizas(obra, desde));
+    if (luces.length > 0) this.grupo.add(new Mesh(unir(luces.map((g) => (g.index ? g.toNonIndexed() : g))), new MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
+    if (brillo) this.grupo.add(brillo);
   }
 
   /** Mallas sueltas para medir el costo de los draw calls en la prueba de rendimiento. */

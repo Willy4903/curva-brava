@@ -67,7 +67,7 @@ class Lote {
   }
 }
 
-/** Dibuja a todos los rivales con seis draw calls, sin importar cuántos sean. */
+/** Dibuja a todos los rivales con seis draw calls (siete de noche), sin importar cuántos sean. */
 export class Flota {
   readonly grupo = new Group();
   private readonly cuerpos: Lote;
@@ -76,6 +76,8 @@ export class Flota {
   private readonly sombras: Lote;
   private readonly contactos: Lote;
   private readonly llamas: Lote;
+  /** Mancha de luz de los faros sobre el asfalto. Solo de noche. */
+  private readonly haces: Lote;
   private readonly pinturas = LIBREAS.map(([a]) => new Color(a));
   private readonly franjas = LIBREAS.map(([, b]) => new Color(b));
   private readonly m = new Matrix4();
@@ -93,7 +95,7 @@ export class Flota {
   private readonly blanco = new Color(1, 1, 1);
   private readonly sol = new Float32Array(LIBREAS.length).fill(1);
 
-  constructor(modelo: Object3D, private readonly alturaCg: number, private readonly radio: number) {
+  constructor(modelo: Object3D, private readonly alturaCg: number, private readonly radio: number, private readonly noche = 0) {
     const n = LIBREAS.length;
     const material = materialUnido(true);
     const cuerpo = unir(piezas(modelo, 'bajo')).translate(0, -alturaCg - 0.02, 0);
@@ -109,13 +111,14 @@ export class Flota {
     // Dos planos cruzados por escape: se ven desde atrás y de costado sin orientarlos a la cámara.
     const fuego = [0.455, -0.455].flatMap((x) => [0, Math.PI / 2].map((a) => new PlaneGeometry(0.42, 0.42).rotateY(a).translate(x, 0, 0)));
     this.llamas = new Lote(unir(fuego), new MeshBasicMaterial({ map: texturaMancha(), color: 0x86b4ff, transparent: true, blending: AdditiveBlending, depthWrite: false, side: 2, toneMapped: false }), n);
+    this.haces = new Lote(new PlaneGeometry(4.6, 15).rotateX(-Math.PI / 2).translate(0, 0, 8.6), new MeshBasicMaterial({ map: texturaMancha(), color: 0xfff0d0, transparent: true, opacity: 0.3 * noche, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, toneMapped: false }), n);
     for (const l of [this.cuerpos, this.ruedas, this.lejanos]) l.malla.receiveShadow = true;
     for (const l of this.lotes) this.grupo.add(l.malla);
     this.ocultar();
   }
 
   private get lotes(): Lote[] {
-    return [this.cuerpos, this.ruedas, this.lejanos, this.sombras, this.contactos, this.llamas];
+    return [this.cuerpos, this.ruedas, this.lejanos, this.sombras, this.contactos, this.llamas, this.haces];
   }
 
   ocultar(): void {
@@ -164,6 +167,7 @@ export class Flota {
       if (d < 130) {
         this.local.makeTranslation(0, -this.alturaCg + 0.03, 0);
         this.contactos.agregar(this.total.multiplyMatrices(this.m, this.local), color, franja, sol, 0);
+        if (this.noche > 0) this.haces.agregar(this.total, this.blanco, this.blanco, 1, 0);
       }
       if (v.presion > 0.15 && d < 90) {
         const t = (0.75 + 0.25 * Math.sin(tiempo * 91 + i * 2.3)) * v.presion;
@@ -177,5 +181,6 @@ export class Flota {
     this.sombras.cerrar();
     this.contactos.cerrar();
     this.llamas.cerrar();
+    this.haces.cerrar();
   }
 }

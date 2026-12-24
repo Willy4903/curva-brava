@@ -14,7 +14,7 @@ export function memoriaTextura(ancho: number, alto: number, bytes: number, mipma
 /** Une el renderer con la escena. Todo lo que sabe de WebGL vive aquí. */
 export class Visor {
   readonly renderer: WebGLRenderer;
-  readonly escena: Escena;
+  escena: Escena;
   readonly colores = COLORES;
   densidad = 2;
   contextoPerdido = false;
@@ -30,7 +30,7 @@ export class Visor {
     this.renderer = new WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = recursos.ambiente.exposicion;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.escena = new Escena(sesion, recursos);
@@ -43,6 +43,14 @@ export class Visor {
       this.contextoPerdido = false;
       alRecuperar();
     });
+    this.ajustar();
+  }
+
+  /** Cambia de pista o de auto sin recrear el contexto gráfico. */
+  cambiar(sesion: Sesion, recursos: RecursosMundo): void {
+    this.escena.liberar();
+    this.renderer.toneMappingExposure = recursos.ambiente.exposicion;
+    this.escena = new Escena(sesion, recursos);
     this.ajustar();
   }
 

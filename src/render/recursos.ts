@@ -8,6 +8,7 @@ import {
   SRGBColorSpace,
   Texture,
 } from 'three';
+import { AMBIENTES, type Ambiente, type IdPista } from '../datos/ambientes';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -20,6 +21,8 @@ export interface MapaAlturas {
 }
 
 export interface RecursosMundo {
+  id: IdPista;
+  ambiente: Ambiente;
   panorama: Texture;
   terreno: Texture;
   luz: Texture;
@@ -32,7 +35,9 @@ export interface RecursosMundo {
   bermaN: Texture;
   muro: Texture;
   muroN: Texture;
-  ichu: Texture;
+  mata: Texture;
+  /** Dos especies de árbol, lado a lado. Perú no tiene. */
+  plantas: Texture | undefined;
   alturas: MapaAlturas;
   modelo: Group;
 }
@@ -55,23 +60,34 @@ function textura(im: HTMLImageElement, color: boolean, repetir: boolean, anisotr
   return t;
 }
 
-export async function cargarRecursos(alAvanzar: (fraccion: number) => void): Promise<RecursosMundo> {
-  const base = 'mundo/peru/';
+/** Lo que comparten todas las pistas y los autos ya cargados se conserva al cambiar de pista. */
+let comunes: Promise<HTMLImageElement[]> | undefined;
+const autos = new Map<string, Promise<Group>>();
+
+export async function cargarRecursos(id: IdPista, auto: string, alAvanzar: (fraccion: number) => void): Promise<RecursosMundo> {
+  const base = `mundo/${id}/`;
+  const ambiente = AMBIENTES[id];
   let listos = 0;
-  const total = 13;
+  const total = 12;
   const contar = async <T>(p: Promise<T>): Promise<T> => {
     const r = await p;
     alAvanzar(++listos / total);
     return r;
   };
   const im = (n: string) => contar(imagen(`${base}${n}.webp`));
-  const [panorama, terreno, luz, detalle, asfalto, asfaltoN, berma, bermaN, muro, muroN, ichu, bin, modelo] = await Promise.all([
-    im('panorama'), im('terreno'), im('luz'), im('detalle'), im('asfalto'), im('asfalto-n'), im('berma'), im('berma-n'), im('muro'), im('muro-n'), im('ichu'),
+  comunes ??= Promise.all(['asfalto', 'asfalto-n', 'detalle'].map((n) => imagen(`mundo/comun/${n}.webp`)));
+  if (!autos.has(auto)) autos.set(auto, new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`modelos/${auto}.glb`).then((g) => g.scene));
+  // Una descarga fallida no debe quedar guardada: el siguiente intento empieza de nuevo.
+  comunes.catch(() => (comunes = undefined));
+  autos.get(auto)!.catch(() => autos.delete(auto));
+  const [panorama, terreno, luz, berma, bermaN, muro, muroN, mata, plantas, bin, [asfalto, asfaltoN, detalle], modelo] = await Promise.all([
+    im('panorama'), im('terreno'), im('luz'), im('berma'), im('berma-n'), im('muro'), im('muro-n'), im('mata'), id === 'peru' ? contar(Promise.resolve(undefined)) : im('plantas'),
     contar(fetch(`${base}terreno.bin`).then((r) => {
       if (!r.ok) throw new Error('No se pudo cargar el terreno');
       return r.arrayBuffer();
     })),
-    contar(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('modelos/deportivo.glb')),
+    contar(comunes),
+    contar(autos.get(auto)!),
   ]);
   const [muestras, lado, cx, cz, minimo, maximo] = new Float32Array(bin, 0, 6);
   const crudas = new Uint16Array(bin, 24, muestras * muestras);
@@ -86,6 +102,8 @@ export async function cargarRecursos(alAvanzar: (fraccion: number) => void): Pro
   tp.generateMipmaps = false;
   tp.minFilter = LinearFilter;
   return {
+    id,
+    ambiente,
     panorama: tp,
     terreno: textura(terreno, true, false, 8),
     luz: textura(luz, false, false, 1),
@@ -97,9 +115,10 @@ export async function cargarRecursos(alAvanzar: (fraccion: number) => void): Pro
     bermaN: textura(bermaN, false, true),
     muro: textura(muro, true, true),
     muroN: textura(muroN, false, true),
-    ichu: textura(ichu, true, false),
+    mata: textura(mata, true, false),
+    plantas: plantas && textura(plantas, true, false),
     alturas: { muestras, lado, cx, cz, alturas },
-    modelo: modelo.scene,
+    modelo,
   };
 }
 
@@ -116,8 +135,8 @@ export function alturaTerreno(m: MapaAlturas, x: number, z: number): number {
   return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
 }
 
-/** Luz precalculada en un punto: canal 0 es el sol directo y canal 1 el cielo visible, de 0 a 1. */
-export function luzEn(r: RecursosMundo, x: number, z: number, canal: 0 | 1): number {
+/** Luz precalculada en un punto: canal 0 es el sol directo, 1 el cielo visible y 2 las farolas, de 0 a 1. */
+export function luzEn(r: RecursosMundo, x: number, z: number, canal: 0 | 1 | 2): number {
   const { cx, cz, lado } = r.alturas;
   const i = Math.min(511, Math.max(0, Math.round(((x - cx) / lado + 0.5) * 511)));
   const j = Math.min(511, Math.max(0, Math.round(((z - cz) / lado + 0.5) * 511)));

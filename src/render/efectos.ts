@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicMaterial, NormalBlending, Points, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineSegments, Mesh, MeshBasicMaterial, NormalBlending, Points, ShaderMaterial, Vector3 } from 'three';
 import type { AutoEnPista } from '../carrera/sesion';
 import { Suelo } from '../fisica/superficie';
 import type { AutoVisual } from './auto';
@@ -130,13 +130,13 @@ export class Particulas {
     this.datos[i * 4 + 3] = this.azar();
   }
 
-  emitir(a: AutoEnPista, dt: number): void {
+  emitir(a: AutoEnPista, dt: number, mojado = false): void {
     const v = a.vehiculo;
     for (let i = 0; i < 4; i++) {
       const r = v.ruedas[i];
       if (r.carga <= 0) continue;
       const tierra = r.suelo === Suelo.Tierra || r.suelo === Suelo.Cesped;
-      const ritmo = tierra ? Math.min(38, Math.abs(v.velocidad) * 1.5 + r.derrape * 2.5) : r.uso > 1.6 ? Math.min(34, r.derrape * 3.2) : 0;
+      const ritmo = tierra ? Math.min(38, Math.abs(v.velocidad) * 1.5 + r.derrape * 2.5) : mojado ? Math.min(30, Math.max(0, Math.abs(v.velocidad) - 9) * 1.1) : r.uso > 1.6 ? Math.min(34, r.derrape * 3.2) : 0;
       if (this.azar() > ritmo * dt) continue;
       const [ex, ez] = EJES[i];
       const h = this.h.set(v.pos[0] + v.m[0] * ex + v.m[6] * ez, r.contacto.altura, v.pos[2] + v.m[2] * ex + v.m[8] * ez);
@@ -176,5 +176,53 @@ export class Particulas {
     }
     this.puntos.geometry.getAttribute('position').needsUpdate = true;
     this.puntos.geometry.getAttribute('datos').needsUpdate = true;
+  }
+}
+
+const GOTAS = 1100;
+const CAJA_LLUVIA = 26;
+
+/** Lluvia alrededor de la cámara: trazos que caen y se inclinan con la velocidad del auto. */
+export class Lluvia {
+  readonly lineas: LineSegments;
+  private readonly uTiempo = { value: 0 };
+  private readonly uCentro = { value: new Vector3() };
+  private readonly uCaida = { value: new Vector3() };
+
+  constructor() {
+    const p = new Float32Array(GOTAS * 6);
+    const punta = new Float32Array(GOTAS * 2);
+    let semilla = 7;
+    const azar = () => (semilla = (Math.imul(semilla, 1664525) + 1013904223) >>> 0) / 4294967296;
+    for (let i = 0; i < GOTAS; i++) {
+      const g = [azar(), azar(), azar()];
+      p.set([...g, ...g], i * 6);
+      punta[i * 2 + 1] = 1;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(p, 3));
+    g.setAttribute('punta', new BufferAttribute(punta, 1));
+    this.lineas = new LineSegments(
+      g,
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uTiempo: this.uTiempo, uCentro: this.uCentro, uCaida: this.uCaida },
+        // Las gotas viven en una caja que se repite: al salir por un lado entran por el otro.
+        vertexShader: `attribute float punta; varying float vA; uniform float uTiempo; uniform vec3 uCentro; uniform vec3 uCaida; const float L = ${CAJA_LLUVIA.toFixed(1)};
+          void main(){ vec3 q = position * L + vec3(1.4, -17. - 5. * fract(position.x * 71.), .6) * uTiempo; q = mod(q - uCentro + L * .5, L) - L * .5; vA = smoothstep(L * .5, L * .22, length(q)) * smoothstep(.9, 2.2, length(q)) * (1. - punta * .7);
+          vec4 v = viewMatrix * vec4(uCentro + q + uCaida * punta, 1.); gl_Position = projectionMatrix * v; }`,
+        fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(.80, .86, .90, vA * .34); }',
+      }),
+    );
+    this.lineas.frustumCulled = false;
+    this.lineas.renderOrder = 6;
+  }
+
+  avanzar(tiempo: number, camara: Vector3, velocidad: ArrayLike<number>): void {
+    this.uTiempo.value = tiempo % 600;
+    this.uCentro.value.copy(camara);
+    // Estela en el marco del auto: a más velocidad, trazos más largos y tendidos.
+    this.uCaida.value.set(1.4 - velocidad[0], -19, 0.6 - velocidad[2]).multiplyScalar(-0.022);
   }
 }

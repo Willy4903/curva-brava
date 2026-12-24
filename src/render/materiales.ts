@@ -1,8 +1,16 @@
-import { type Material, MeshStandardMaterial, type Texture, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, type Material, MeshStandardMaterial, type Texture, Vector3, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import type { RecursosMundo } from './recursos';
 
-/** Dirección hacia el sol; debe coincidir con herramientas/mundo/panorama.js. */
-export const SOL: readonly [number, number, number] = [-0.6218, 0.5014, 0.6017];
+/** Faros del jugador: posición, dirección e intensidad. Se calculan en el material, sin luces ni sombras extra. */
+export const faros = { posicion: { value: new Vector3() }, direccion: { value: new Vector3(0, 0, 1) }, fuerza: { value: 0 } };
+const FAROS = `uniform vec3 uFaroP; uniform vec3 uFaroD; uniform float uFaro;
+  float haz(vec3 p){ vec3 v = p - uFaroP; float d = length(v); float c = dot(v / max(d, .01), uFaroD); return uFaro * smoothstep(.76, .975, c) * 19. / (d + 12.) * smoothstep(125., 50., d) * smoothstep(1., 4., d); }
+`;
+function usarFaros(s: WebGLProgramParametersWithUniforms): void {
+  s.uniforms.uFaroP = faros.posicion;
+  s.uniforms.uFaroD = faros.direccion;
+  s.uniforms.uFaro = faros.fuerza;
+}
 
 type Parche = (s: WebGLProgramParametersWithUniforms) => void;
 
@@ -25,24 +33,55 @@ const POSICION = `#include <project_vertex>
   #endif
   vMundo = (modelMatrix * mundoP).xyz;`;
 
-/** Aplica el sol y la oclusión precalculados del relieve a un material iluminado. */
-export function conLuzHorneada<T extends MeshStandardMaterial>(m: T, r: RecursosMundo, extra = ''): T {
+const CHARCOS = `float azarM(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float ruidoM(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(azarM(i), azarM(i + vec2(1, 0)), f.x), mix(azarM(i + vec2(0, 1)), azarM(i + vec2(1, 1)), f.x), f.y); }
+  float charco;
+`;
+
+/** Aplica el sol, la oclusión y las farolas precalculados a un material iluminado. Con `mojado`, agrega charcos y brillo. */
+export function conLuzHorneada<T extends MeshStandardMaterial>(m: T, r: RecursosMundo, mojado = 0): T {
   const caja = { value: cajaTerreno(r) };
-  parchar(m, `luz-horneada${extra}`, (s) => {
+  const farol = { value: new Color(r.ambiente.farol) };
+  const noche = r.ambiente.noche > 0;
+  const agua = mojado.toFixed(2);
+  parchar(m, `luz-horneada-${agua}-${noche}`, (s) => {
     s.uniforms.uLuz = { value: r.luz };
     s.uniforms.uCaja = caja;
+    s.uniforms.uFarol = farol;
+    usarFaros(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERTICE).replace('#include <project_vertex>', POSICION);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', 'varying vec3 vMundo; uniform sampler2D uLuz; uniform vec4 uCaja;\n#include <common>')
-      .replace('#include <map_fragment>', `#include <map_fragment>\n${extra}`)
+      .replace('#include <common>', `varying vec3 vMundo; uniform sampler2D uLuz; uniform vec4 uCaja; uniform vec3 uFarol;\n${noche ? FAROS : ''}${mojado > 0 ? CHARCOS : ''}#include <common>`)
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         // La imagen tiene la fila superior en z mínimo.
-        vec2 luzH = texture2D(uLuz, vec2((vMundo.x - uCaja.x) * uCaja.z, 1.0 - (vMundo.z - uCaja.y) * uCaja.z)).rg;
+        vec3 luzH = texture2D(uLuz, vec2((vMundo.x - uCaja.x) * uCaja.z, 1.0 - (vMundo.z - uCaja.y) * uCaja.z)).rgb;
         reflectedLight.directDiffuse *= luzH.r; reflectedLight.directSpecular *= luzH.r;
-        reflectedLight.indirectDiffuse *= luzH.g; reflectedLight.indirectSpecular *= luzH.g;`,
+        reflectedLight.indirectDiffuse *= luzH.g; reflectedLight.indirectSpecular *= luzH.g;
+        ${noche ? 'reflectedLight.directDiffuse += diffuseColor.rgb * (uFarol * luzH.b * 5.2 + vec3(1., .94, .82) * haz(vMundo) * 7.);' : ''}`,
       );
+    if (mojado > 0) {
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          charco = ${agua} * smoothstep(.50, .66, ruidoM(vMundo.xz * vec2(.21, .13)) * .7 + ruidoM(vMundo.xz * .83) * .3);
+          diffuseColor.rgb *= mix(1., .52, ${agua}) * (1. - .35 * charco);`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, mix(.36, .035, charco), max(${agua}, charco));`)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, nonPerturbedNormal, charco * .94));');
+    }
+  });
+  return m;
+}
+
+/** Tarjetas de hierba y árboles: su luz ya viene en el color de cada instancia; de noche suman los faros. */
+export function conFaros<T extends Material>(m: T, dosEspecies: boolean): T {
+  parchar(m, `faros-${dosEspecies}`, (s) => {
+    usarFaros(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `${dosEspecies ? 'attribute float especie;\n' : ''}${VERTICE}`).replace('#include <project_vertex>', POSICION);
+    // La imagen reúne dos especies lado a lado.
+    if (dosEspecies) s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv.x = vMapUv.x * .5 + especie * .5;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `varying vec3 vMundo;\n${FAROS}#include <common>`).replace('#include <color_fragment>', 'vec3 propio = diffuseColor.rgb;\n#include <color_fragment>\n diffuseColor.rgb += propio * vec3(1., .94, .82) * haz(vMundo) * 1.1;');
   });
   return m;
 }
@@ -51,15 +90,18 @@ export function conLuzHorneada<T extends MeshStandardMaterial>(m: T, r: Recursos
 export function materialTerreno(m: Material, detalle: Texture): void {
   parchar(m, 'terreno', (s) => {
     s.uniforms.uDetalle = { value: detalle };
+    usarFaros(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', `varying vec3 vNormalT;\n${VERTICE}`).replace('#include <project_vertex>', `${POSICION}\n vNormalT = normal;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying vec3 vMundo; varying vec3 vNormalT; uniform sampler2D uDetalle;\n#include <common>').replace(
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', 'varying vec3 vMundo; varying vec3 vNormalT; uniform sampler2D uDetalle;\n' + FAROS + '#include <common>').replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       float roca = smoothstep(.86, .70, normalize(vNormalT).y);
       float pasto = texture2D(uDetalle, vMundo.xz * .17).r * .62 + texture2D(uDetalle, vMundo.zx * .031).r * .38;
       float piedra = texture2D(uDetalle, vec2(vMundo.x + vMundo.z, vMundo.y * 1.3) * .085).g * .6 + texture2D(uDetalle, vMundo.xz * .021).g * .4;
       float cerca = exp(-length(vMundo - cameraPosition) * .0035);
-      diffuseColor.rgb *= mix(1., mix(pasto, piedra, roca) * 2.15, .35 + .65 * cerca);`,
+      diffuseColor.rgb *= mix(1., mix(pasto, piedra, roca) * 2.15, .35 + .65 * cerca);
+      // El color ya incluye su luz: los faros suman sobre un albedo aproximado.
+      diffuseColor.rgb += (diffuseColor.rgb * 3.2 + .05) * vec3(1., .94, .82) * haz(vMundo);`,
     );
   });
 }
