@@ -1,5 +1,6 @@
 import { formatearTiempo } from '../carrera/cronometro';
-import { type AutoEnPista, type Sesion, VUELTAS_CARRERA } from '../carrera/sesion';
+import { type Campeonato, clasificacion, PUNTOS } from '../carrera/campeonato';
+import { type AutoEnPista, PILOTOS, type Sesion, VUELTAS_CARRERA } from '../carrera/sesion';
 import { LIBREAS } from '../datos/libreas';
 import { crear, elemento, numero } from './dom';
 
@@ -161,20 +162,38 @@ export class Tablero {
     }
   }
 
-  /** Tabla de llegada. Quien no terminó aparece «en pista» hasta que cruza la meta. */
-  resultados(): void {
+  /** Tabla de llegada. Quien no terminó aparece «en pista» hasta que cruza la meta. Con campeonato, suma los puntos. */
+  resultados(campeonato: Campeonato | null): void {
     const { orden, jugador } = this.sesion;
     const clave = orden.map((a) => `${a.indice}:${a.final}`).join();
     if (this.previo.get('final') === clave) return;
     this.previo.set('final', clave);
     elemento('final-titulo').textContent = jugador.puesto === 1 ? 'Ganaste la carrera' : `Llegaste en el puesto ${jugador.puesto} de ${orden.length}`;
-    elemento('final-cuerpo').replaceChildren(
-      ...orden.map((a) => {
-        const f = crear('tr', a === jugador ? 'yo' : '');
+    tabla(
+      ['Puesto', 'Piloto', 'Tiempo', 'Mejor vuelta', ...(campeonato ? ['Puntos'] : [])],
+      orden.map((a) => {
         const tiempo = a.final < 0 ? 'en pista' : a === orden[0] ? formatearTiempo(a.final) : `+${numero(a.final - orden[0].final, 3)} s`;
-        for (const t of [String(a.puesto), a.nombre, tiempo, a.cronometro.mejor ? formatearTiempo(a.cronometro.mejor.tiempo) : 'sin tiempo']) f.append(crear('td', '', t));
-        return f;
+        return { yo: a === jugador, celdas: [String(a.puesto), a.nombre, tiempo, a.cronometro.mejor ? formatearTiempo(a.cronometro.mejor.tiempo) : 'sin tiempo', ...(campeonato ? [`+${PUNTOS[a.puesto - 1]}`] : [])] };
       }),
     );
   }
+}
+
+function tabla(titulos: string[], filas: { yo: boolean; celdas: string[] }[]): void {
+  elemento('final-titulos').replaceChildren(...titulos.map((t) => crear('th', '', t)));
+  elemento('final-cuerpo').replaceChildren(
+    ...filas.map(({ yo, celdas }) => {
+      const f = crear('tr', yo ? 'yo' : '');
+      f.append(...celdas.map((c) => crear('td', '', c)));
+      return f;
+    }),
+  );
+}
+
+/** Tabla general del campeonato. */
+export function mostrarClasificacion(c: Campeonato, etapas: number): void {
+  const orden = clasificacion(c);
+  const mio = orden.indexOf(0) + 1;
+  elemento('final-titulo').textContent = c.etapa < etapas ? `Campeonato, tras ${c.etapa} de ${etapas} carreras` : mio === 1 ? 'Ganaste el campeonato' : `Campeonato: terminaste en el puesto ${mio}`;
+  tabla(['Puesto', 'Piloto', 'Victorias', 'Puntos'], orden.map((p, i) => ({ yo: p === 0, celdas: [String(i + 1), PILOTOS[p], String(c.victorias[p]), String(c.puntos[p])] })));
 }

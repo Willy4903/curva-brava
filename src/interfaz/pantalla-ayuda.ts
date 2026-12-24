@@ -16,6 +16,14 @@ const GRUPOS: readonly (readonly [titulo: string, filas: readonly Fila[], nota?:
     ['Cámara', '', 'Cámara', 'Cambia entre la vista de atrás y la del capó.'],
     ['II', '', 'Pausa', 'Detiene la carrera. Desde ahí puedes reiniciar, ver esta ayuda o salir.'],
   ]],
+  ['En el menú', [
+    ['◀ ▶', '', 'Pista', 'Elige el país donde vas a correr. Cada uno tiene su clima: en Brasil llueve y el piso resbala; en Japón e Islandia es de noche.'],
+    ['Carrera', 'rojo', 'Carrera', `Contra nueve rivales, a ${VUELTAS_CARRERA} vueltas.`],
+    ['Campeo-nato', '', 'Campeonato', 'Las seis pistas seguidas, con puntos: 25 al ganador y 1 al décimo. Puedes salir y continuar otro día.'],
+    ['Contra-rreloj', '', 'Contrarreloj', 'Tú solo contra tu mejor tiempo, sin gastar combustible.'],
+    ['Garaje', '', 'Garaje', 'Cambia de auto y de color. Los rivales usan el mismo modelo que tú, así nadie corre con ventaja.'],
+    ['Novato', '', 'Dificultad', 'Cambia qué tan rápido y con cuántos errores manejan los rivales.'],
+  ]],
   ['Lo que ves en la carrera', [
     ['3/10', 'dato', 'Puesto', `Tu lugar entre los ${PARTICIPANTES} autos, con la vuelta actual y el tiempo.`],
     ['●', 'dato naranja', 'Mapa', 'Tú eres el punto naranja grande. El tramo azul es la zona de recarga.'],

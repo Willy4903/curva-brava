@@ -2,11 +2,26 @@ import type { AutoEnPista, Sesion } from '../carrera/sesion';
 import { Suelo } from '../fisica/superficie';
 import { crearAleatorio } from '../nucleo/aleatorio';
 
+interface Voz {
+  /** Momentos de encendido dentro de dos vueltas de cigüeñal, de 0 a 1. */
+  encendidos: readonly number[];
+  /** Tono del cuerpo del escape, en Hz. */
+  tono: number;
+  aspereza: number;
+}
+
+/** Cada auto suena distinto: seis cilindros, V8 de encendido desigual y seis de altas vueltas. */
+const VOCES: Record<string, Voz> = {
+  deportivo: { encendidos: [0, 0.163, 0.334, 0.5, 0.661, 0.836], tono: 118, aspereza: 0.55 },
+  quebracho: { encendidos: [0, 0.103, 0.25, 0.372, 0.5, 0.628, 0.75, 0.853], tono: 78, aspereza: 0.72 },
+  illapa: { encendidos: [0, 0.167, 0.333, 0.5, 0.667, 0.833], tono: 172, aspereza: 0.34 },
+};
+
 /** Regímenes en los que se sintetiza el motor; entre ellos se cruza el volumen. */
 const BANDAS = [1400, 2800, 4400, 6400] as const;
 
 /**
- * Sonido generado por código con Web Audio. El motor son ciclos completos de seis cilindros,
+ * Sonido generado por código con Web Audio. El motor son ciclos completos de explosiones,
  * con pequeñas diferencias entre explosiones, repetidos a la velocidad del régimen real.
  */
 export class Sonido {
@@ -20,6 +35,8 @@ export class Sonido {
   private vecinos: { s: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode; f: BiquadFilterNode }[] = [];
   private silbido: { o: OscillatorNode; g: GainNode } | undefined;
   private volumen = 0.8;
+  private auto = 'deportivo';
+  private lluvia = false;
   private presionPrevia = 0;
   private marchaPrevia = 1;
   private pausado = true;
@@ -34,6 +51,19 @@ export class Sonido {
       }
     }
     void this.ac?.resume().catch(() => undefined);
+  }
+
+  /** Auto y clima de la carrera que empieza. */
+  preparar(auto: string, lluvia: boolean): void {
+    this.lluvia = lluvia;
+    if (auto === this.auto) return;
+    this.auto = auto;
+    if (!this.ac) return;
+    for (const m of this.motor) m.fuente.stop();
+    for (const v of this.vecinos) v.s.stop();
+    this.motor = [];
+    this.vecinos = [];
+    this.crearMotores(this.ac);
   }
 
   fijarVolumen(v: number): void {
@@ -73,16 +103,7 @@ export class Sonido {
     cuerpo.Q.value = 0.8;
     cuerpo.gain.value = 5;
     this.filtro.connect(cuerpo).connect(this.salida);
-    for (const rpm of BANDAS) for (const empuje of [true, false]) {
-      const fuente = ac.createBufferSource();
-      fuente.buffer = this.sintetizar(ac, rpm, empuje);
-      fuente.loop = true;
-      const carga = ac.createGain();
-      carga.gain.value = 0;
-      fuente.connect(carga).connect(this.filtro);
-      fuente.start();
-      this.motor.push({ fuente, carga, rpm, empuje });
-    }
+    this.crearMotores(ac);
     const capa = (nombre: string, tipo: BiquadFilterType, f: number, q: number) => {
       const s = ac.createBufferSource();
       s.buffer = this.ruido!;
@@ -103,6 +124,28 @@ export class Sonido {
     capa('tierra', 'lowpass', 620, 0.8);
     capa('piano', 'bandpass', 110, 2.4);
     capa('admision', 'bandpass', 700, 1.2);
+    capa('lluvia', 'highpass', 1500, 0.4);
+    const o = ac.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = 5000;
+    const g = ac.createGain();
+    g.gain.value = 0;
+    o.connect(g).connect(this.salida);
+    o.start();
+    this.silbido = { o, g };
+  }
+
+  private crearMotores(ac: AudioContext): void {
+    for (const rpm of BANDAS) for (const empuje of [true, false]) {
+      const fuente = ac.createBufferSource();
+      fuente.buffer = this.sintetizar(ac, rpm, empuje);
+      fuente.loop = true;
+      const carga = ac.createGain();
+      carga.gain.value = 0;
+      fuente.connect(carga).connect(this.filtro!);
+      fuente.start();
+      this.motor.push({ fuente, carga, rpm, empuje });
+    }
     for (let i = 0; i < 2; i++) {
       const s = ac.createBufferSource();
       s.buffer = this.sintetizar(ac, 4400 + i, true);
@@ -112,18 +155,10 @@ export class Sonido {
       const g = ac.createGain();
       g.gain.value = 0;
       const p = ac.createStereoPanner();
-      s.connect(f).connect(g).connect(p).connect(this.salida);
+      s.connect(f).connect(g).connect(p).connect(this.salida!);
       s.start();
       this.vecinos.push({ s, g, p, f });
     }
-    const o = ac.createOscillator();
-    o.type = 'sine';
-    o.frequency.value = 5000;
-    const g = ac.createGain();
-    g.gain.value = 0;
-    o.connect(g).connect(this.salida);
-    o.start();
-    this.silbido = { o, g };
   }
 
   /** Bucle de ocho ciclos de motor (dos vueltas de cigüeñal cada uno), con un número entero de muestras. */
@@ -135,18 +170,18 @@ export class Sonido {
     const azar = crearAleatorio(rpm + (empuje ? 1 : 0));
     const porCiclo = n / ciclos;
     // Orden de encendido con separación algo desigual: da el rugido áspero en lugar de un tono puro.
-    const reparto = [0, 0.163, 0.334, 0.5, 0.661, 0.836];
-    for (let c = 0; c < ciclos; c++) for (const [k, r] of reparto.entries()) {
+    const voz = VOCES[this.auto] ?? VOCES.deportivo;
+    for (let c = 0; c < ciclos; c++) for (const [k, r] of voz.encendidos.entries()) {
       const inicio = Math.round((c + r + (azar() - 0.5) * 0.006) * porCiclo);
       const fuerza = (empuje ? 1 : 0.42) * (0.82 + azar() * 0.36) * (k % 2 ? 0.88 : 1);
       const largo = Math.round(ac.sampleRate * (empuje ? 0.021 : 0.013));
-      const tono = 118 + (k % 3) * 9;
+      const tono = voz.tono * (1 + (k % 3) * 0.076);
       let filtrado = 0;
       for (let i = 0; i < largo; i++) {
         const t = i / ac.sampleRate;
         const cae = Math.exp(-t * (empuje ? 165 : 260));
         filtrado += ((azar() * 2 - 1) - filtrado) * 0.34;
-        const v = Math.sin(2 * Math.PI * tono * t) * 0.9 + Math.sin(2 * Math.PI * tono * 2.7 * t + 0.6) * 0.42 + Math.sin(2 * Math.PI * tono * 5.3 * t) * 0.18 + filtrado * (empuje ? 0.55 : 0.8);
+        const v = Math.sin(2 * Math.PI * tono * t) * 0.9 + Math.sin(2 * Math.PI * tono * 2.7 * t + 0.6) * 0.42 + Math.sin(2 * Math.PI * tono * 5.3 * t) * 0.18 + filtrado * (empuje ? voz.aspereza : 0.8);
         d[(((inicio + i) % n) + n) % n] += v * cae * fuerza;
       }
     }
@@ -193,6 +228,7 @@ export class Sonido {
     poner('viento', Math.min(0.34, (rapidez / 70) ** 2 * 0.4), 380 + rapidez * 8);
     poner('tierra', tierra * Math.min(1, rapidez / 14) * 0.9);
     poner('piano', piano * Math.min(1, rapidez / 12) * 1.5, 60 + rapidez * 2.4);
+    poner('lluvia', this.lluvia ? 0.05 + Math.min(0.06, rapidez * 0.0012) : 0);
     poner('admision', carga * (rpm / 7200) * 0.12, 500 + rpm * 0.12);
     this.silbido.o.frequency.setTargetAtTime(4200 + rpm * 0.55 + v.presion * 1500, t, 0.05);
     this.silbido.g.gain.setTargetAtTime(v.presion * 0.045 + carga * (rpm / 7200) * 0.006, t, 0.08);

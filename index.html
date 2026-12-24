@@ -17,7 +17,7 @@
   <body data-pantalla="inicio">
     <canvas id="lienzo" aria-label="Pista en 3D"></canvas>
 
-    <div id="carga"><h1>Curva Brava</h1><p id="carga-texto">Cargando los Andes</p><i><i id="carga-barra"></i></i></div>
+    <div id="carga"><h1>Curva Brava</h1><p id="carga-texto">Cargando la pista</p><i><i id="carga-barra"></i></i></div>
 
     <main id="inicio" class="pantalla">
       <header>
@@ -27,15 +27,22 @@
       </header>
       <nav>
         <button id="b-correr" class="principal">Carrera</button>
+        <button id="b-campeonato">Campeonato</button>
         <button id="b-contrarreloj">Contrarreloj</button>
+        <button id="b-garaje">Garaje</button>
         <button id="b-ajustes">Ajustes</button>
-        <button id="b-tecnica">Pruebas técnicas</button>
-        <button id="b-completa" hidden>Pantalla completa</button>
       </nav>
-      <button id="b-ayuda">Ayuda</button>
+      <div id="arriba"><button id="b-completa" hidden>Pantalla completa</button><button id="b-ayuda">Ayuda</button></div>
       <div id="dificultad" class="opciones" role="group" aria-label="Dificultad"><button data-nivel="novato">Novato</button><button data-nivel="pro">Pro</button><button data-nivel="leyenda">Leyenda</button></div>
-      <div id="colores" role="group" aria-label="Color del auto"></div>
+      <div id="pistas" role="group" aria-label="Pista"><button id="b-pista-previa" aria-label="Pista anterior">◀</button><b id="pista-nombre"></b><button id="b-pista-siguiente" aria-label="Pista siguiente">▶</button></div>
     </main>
+
+    <section id="garaje" class="pantalla" aria-label="Garaje">
+      <header><div><h2 id="auto-nombre"></h2><p id="auto-lema"></p></div><button id="b-garaje-volver" class="principal">Listo</button></header>
+      <dl id="auto-datos"></dl>
+      <div id="colores" role="group" aria-label="Color del auto"></div>
+      <div id="autos" role="group" aria-label="Auto"><button id="b-auto-previo" aria-label="Auto anterior">◀</button><b id="auto-cuenta"></b><button id="b-auto-siguiente" aria-label="Auto siguiente">▶</button></div>
+    </section>
 
     <section id="escena" class="pantalla" aria-label="Carrera">
       <div id="tablero">
@@ -63,13 +70,13 @@
       <div id="mandos"><button id="b-camara" aria-label="Cambiar cámara">Cámara</button><button id="b-pausa" aria-label="Pausa">II</button></div>
       <div id="final" hidden>
         <header><h2 id="final-titulo"></h2><div><button id="b-otra" class="principal">Otra carrera</button><button id="b-final-salir">Salir</button></div></header>
-        <div data-desplaza><table><thead><tr><th>Puesto</th><th>Piloto</th><th>Tiempo</th><th>Mejor vuelta</th></tr></thead><tbody id="final-cuerpo"></tbody></table></div>
+        <div data-desplaza><table><thead><tr id="final-titulos"></tr></thead><tbody id="final-cuerpo"></tbody></table></div>
       </div>
       <div id="edicion" hidden><p>Arrastra cada control a donde te quede cómodo.</p><button id="b-restaurar">Restaurar</button><button id="b-listo" class="principal">Listo</button></div>
     </section>
 
     <section id="ajustes" class="pantalla lista">
-      <header><h2>Ajustes</h2><div><button id="b-ajustes-volver" class="principal">Listo</button></div></header>
+      <header><h2>Ajustes</h2><div><button id="b-tecnica">Pruebas técnicas</button><button id="b-ajustes-volver" class="principal">Listo</button></div></header>
       <div id="ajustes-cuerpo" data-desplaza></div>
     </section>
 
@@ -103,6 +110,7 @@
       <div id="resultados-cuerpo" data-desplaza></div>
     </section>
 
+    <div id="cargando" class="capa" role="status" hidden><div><h2 id="cargando-texto"></h2><i><i id="cargando-barra"></i></i></div></div>
     <div id="dialogo" class="capa" role="dialog" aria-modal="true" aria-labelledby="dialogo-titulo" hidden>
       <div><h2 id="dialogo-titulo"></h2><p id="dialogo-texto"></p><footer id="dialogo-botones"></footer></div>
     </div>
