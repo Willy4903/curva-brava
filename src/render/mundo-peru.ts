@@ -24,7 +24,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { ANCHO_PIANO, type Pista } from '../circuito/pista';
+import { ANCHO_PIANO, type Pista, SEPARADOR } from '../circuito/pista';
 import { crearAleatorio } from '../nucleo/aleatorio';
 import { CAPA_SOMBRA } from './capas';
 import { colorear, unir } from './geometria';
@@ -101,6 +101,19 @@ function rotulos(): CanvasTexture {
     g.fillText(t, 320 + i * 128, 260);
     g.textAlign = 'left';
   }
+  // Recarga: señal con flecha al carril y letrero del techo.
+  g.fillStyle = '#1659a5';
+  g.fillRect(256, 320, 384, 128);
+  g.fillStyle = '#e9532a';
+  g.fillRect(0, 448, 640, 64);
+  g.fillStyle = '#f4efe6';
+  g.font = '900 58px "Arial Narrow", Arial, sans-serif';
+  g.fillText('RECARGA', 272, 386);
+  g.beginPath();
+  for (const [x, y] of [[548, 374], [584, 374], [584, 350], [626, 384], [584, 418], [584, 394], [548, 394]]) g.lineTo(x, y);
+  g.fill();
+  g.font = '900 52px "Arial Narrow", Arial, sans-serif';
+  g.fillText('RECARGA    RECARGA', 40, 482);
   // Tejido de rombos escalonados, de diseño propio.
   const tonos = ['#b3121d', '#e9a02c', '#1c7a5e', '#5b2a6e', '#e9532a', '#f4efe6'];
   for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) {
@@ -215,6 +228,7 @@ export class MundoPeru {
       const bermas: BufferGeometry[] = [];
       const muretes: BufferGeometry[] = [];
       const bordes: BufferGeometry[] = [];
+      const carril: BufferGeometry[] = [];
       poner([cinta(p, a, b, 1, () => [[-m, -0.03, 0], [-m * 0.96, 0, 0.02], [-m / 2, 0.012, 0.25], [0, 0.02, 0.5], [m / 2, 0.012, 0.75], [m * 0.96, 0, 0.98], [m, -0.03, 1]], METROS_ASFALTO)], asfalto);
       for (const s of [1, -1]) {
         const muros = s > 0 ? p.muroIzq : p.muroDer;
@@ -248,12 +262,53 @@ export class MundoPeru {
           i = f + 1;
         }
       }
+      for (let i = a; i < b; ) {
+        if (p.carril[i] < 0.03) {
+          i++;
+          continue;
+        }
+        let f = i;
+        while (f < b && p.carril[f] >= 0.03) f++;
+        this.pavimentarCarril(i, f, carril, bordes);
+        i = f + 1;
+      }
+      poner(carril, asfalto);
       poner(bermas, berma);
       poner(bordes, piano);
       const muro = poner(muretes, piedra)!;
       muro.castShadow = true;
       muro.layers.enable(CAPA_SOMBRA);
     }
+  }
+
+  /** Carril de recarga: asfalto que se abre a la derecha, líneas y puestos pintados. */
+  private pavimentarCarril(a: number, b: number, asfalto: BufferGeometry[], pintura: BufferGeometry[]): void {
+    const { pista: p } = this;
+    const m = p.medio;
+    const fondo = (i: number) => m + (SEPARADOR + p.datos.recarga.ancho) * p.carril[i % p.n];
+    // La zona u de 0,56 a 0,92 de la textura no tiene líneas pintadas.
+    asfalto.push(cinta(p, a, b, 2, (i) => [[-fondo(i), -0.03, 0.56], [-(m + fondo(i)) / 2, 0, 0.74], [-m + 0.04, -0.012, 0.92]], METROS_ASFALTO));
+    const blanco = (g: BufferGeometry) => pintura.push(colorear(g.toNonIndexed(), 0xd9d5ca));
+    const franja = (desde: number, hasta: number, l: (i: number) => number, ancho: number) => {
+      if (hasta > desde) blanco(cinta(p, desde, hasta, 2, (i) => [[-l(i) - ancho / 2, 0.022, 0], [-l(i) + ancho / 2, 0.022, 1]], 8));
+    };
+    franja(a, b, (i) => fondo(i) - 0.15, 0.14);
+    // El separador se pinta solo donde el carril ya tiene su ancho completo.
+    let i = a;
+    while (i < b && p.carril[i] < 0.97) i++;
+    let f = i;
+    while (f < b && p.carril[f] >= 0.97) f++;
+    franja(i, f, () => m + SEPARADOR * 0.5, 0.5);
+    const { desde, hasta, ancho } = p.datos.recarga;
+    const interior = m + SEPARADOR + ancho - 2.7;
+    for (let s = desde + 57.5; s < hasta - 61; s += 9) {
+      const k = Math.round(s / p.ds);
+      if (k < a || k >= b) continue;
+      const l = -(m + SEPARADOR + ancho - 0.2 + interior) / 2;
+      const g = new PlaneGeometry(2.5, 0.12).rotateX(-Math.PI / 2).rotateY(Math.atan2(p.tx[k], p.tz[k]));
+      blanco(g.translate(p.x[k] + p.tz[k] * l, p.altura(k * p.ds, l) + 0.024, p.z[k] - p.tx[k] * l));
+    }
+    franja(Math.max(a, Math.round((desde + 57.5) / p.ds)), Math.min(b, Math.round((hasta - 61) / p.ds)), () => interior, 0.12);
   }
 
   private crearTerreno(): void {
@@ -269,7 +324,7 @@ export class MundoPeru {
       const z0 = cz - lado / 2 + bj * k * celda;
       let d = Infinity;
       for (let i = 0; i < pista.n; i += 6) d = Math.min(d, Math.hypot(Math.max(x0 - pista.x[i], 0, pista.x[i] - x0 - k * celda), Math.max(z0 - pista.z[i], 0, pista.z[i] - z0 - k * celda)));
-      const paso = d < 25 ? 1 : d < 160 ? 2 : 4;
+      const paso = d < 25 ? 1 : d < 110 ? 2 : 4;
       const f = k / paso + 1;
       const pos: number[] = [];
       const uv: number[] = [];
@@ -380,8 +435,10 @@ export class MundoPeru {
     const pos = new Vector3();
     const giro = new Quaternion();
     const esc = new Vector3();
-    for (let v = 0; v < 3; v++) {
-      const g = new IcosahedronGeometry(1, 1);
+    const formas: BufferGeometry[] = [];
+    // Tres formas detalladas y tres simples: las piedras chicas no necesitan más de veinte caras.
+    for (let v = 0; v < 6; v++) {
+      const g = new IcosahedronGeometry(1, v < 3 ? 1 : 0);
       const a = g.getAttribute('position');
       const uv = g.getAttribute('uv');
       const cortes = Array.from({ length: 9 }, () => new Vector3(azar() - 0.5, azar() - 0.4, azar() - 0.5).normalize());
@@ -397,19 +454,20 @@ export class MundoPeru {
         uv.setXY(i, w.x * 0.4 + w.y * 0.2, w.z * 0.4 + w.y * 0.35);
       }
       g.computeVertexNormals();
-      for (let q = 0; q < 4; q++) {
-        const n = 56;
-        const malla = new InstancedMesh(g, mat, n);
-        for (let i = 0; i < n; ) {
-          if (!this.sembrar(azar, (q + azar()) / 4, 1.5, 85, pos)) continue;
-          const e = 0.22 + azar() ** 3.2 * 2.9;
-          pos.y += e * 0.12;
-          giro.setFromAxisAngle(new Vector3(azar() - 0.5, azar() + 0.4, azar() - 0.5).normalize(), azar() * 6.28);
-          malla.setMatrixAt(i++, M.compose(pos, giro, esc.set(e * (0.8 + azar() * 0.7), e * (0.7 + azar() * 0.4), e)));
-        }
-        malla.computeBoundingSphere();
-        this.grupo.add(malla);
+      formas.push(g);
+    }
+    // Geometría fija por zona: se descarta lo que no se ve y las tres formas comparten draw call.
+    const zonas = 10;
+    for (let q = 0; q < zonas; q++) {
+      const rocas: BufferGeometry[] = [];
+      while (rocas.length < 60) {
+        if (!this.sembrar(azar, (q + azar()) / zonas, 1.5, 85, pos)) continue;
+        const e = 0.22 + azar() ** 3.2 * 2.9;
+        pos.y += e * 0.12;
+        giro.setFromAxisAngle(new Vector3(azar() - 0.5, azar() + 0.4, azar() - 0.5).normalize(), azar() * 6.28);
+        rocas.push(formas[(rocas.length % 3) + (e < 0.75 ? 3 : 0)].clone().applyMatrix4(M.compose(pos, giro, esc.set(e * (0.8 + azar() * 0.7), e * (0.7 + azar() * 0.4), e))));
       }
+      this.grupo.add(new Mesh(unir(rocas), mat));
     }
   }
 
@@ -451,7 +509,20 @@ export class MundoPeru {
       for (let y = 0; y < 7; y++) portico.push(barra(V(s * ancho + dx, y, dz), V(s * ancho + (dz > 0 ? -dx : dx), y + 1, dz > 0 ? dz : -dz), 0.024));
     }
     for (const [y, z] of [[6.7, -0.3], [6.7, 0.3], [7.4, -0.3], [7.4, 0.3]]) portico.push(barra(V(-ancho, y, z), V(ancho, y, z), 0.05));
-    poner([ubicar(unir(portico), 0, 0, 0)], metal, true);
+    // Techo de la zona de recarga: comparte malla con el pórtico, así proyecta sombra sin otro draw call.
+    const { desde, hasta } = p.datos.recarga;
+    const zona: BufferGeometry[] = [];
+    const surtidores: BufferGeometry[] = [];
+    const letreros: BufferGeometry[] = [];
+    for (let s = desde + 66; s < hasta - 62; s += 12) {
+      const muro = p.valor(p.muroDer, s);
+      const caja = (w: number, h: number, d: number, color: number, l: number, y: number, dz = 0) => ubicar(colorear(new BoxGeometry(w, h, d).toNonIndexed(), color).translate(0, y, dz), s, -l, 0);
+      zona.push(caja(8.4, 0.24, 12.1, 0xe4e0d6, muro - 1.9, 4.75), caja(8.5, 0.5, 0.1, 0xe9532a, muro - 1.9, 4.75, -6.05));
+      zona.push(caja(0.28, 5.2, 0.28, 0x8a9096, muro + 1.7, 2.2));
+      letreros.push(ubicar(plano(12, 0.62, [0, 448, 640, 64]).rotateY(Math.PI / 2).translate(0, 4.75, 0), s, -(muro - 6.18), 0));
+      surtidores.push(caja(0.55, 1.75, 0.8, 0xe4e0d6, muro + 1, 0.8), caja(0.6, 0.5, 0.84, 0xe9532a, muro + 1, 1.45), caja(1.3, 0.08, 0.08, 0x20242a, muro + 0.45, 1.9, 0.2), caja(0.06, 1, 0.06, 0x20242a, muro - 0.15, 1.45, 0.2));
+    }
+    poner([ubicar(unir(portico), 0, 0, 0), ...zona], metal, true);
     const letrero = plano(ancho * 1.86, 1.75, [0, 0, 1024, 192]);
     const reverso = letrero.clone();
     poner([ubicar(letrero.rotateY(Math.PI).translate(0, 6.95, -0.42), 0, 0, 0), ubicar(reverso.translate(0, 6.95, 0.42), 0, 0, 0)], cartel);
@@ -461,6 +532,15 @@ export class MundoPeru {
     for (let i = 0; i < 24; i++) for (let j = 0; j < 3; j++) if ((i + j) & 1) cuadros.push(new PlaneGeometry(p.datos.ancho / 24, 0.45).rotateX(-Math.PI / 2).translate(-p.medio + ((i + 0.5) * p.datos.ancho) / 24, 0, (j - 1) * 0.45));
     const linea = new Mesh(ubicar(unir(cuadros), 0, 0, 0.034), conLuzHorneada(new MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }), r));
     this.grupo.add(linea);
+
+    for (const s of [-86, -35]) {
+      const q = p.normalizar(s);
+      const l = p.valor(p.muroDer, q) + 1.6;
+      // Más alto que las banderolas y con dorso opaco: por detrás el texto se leería al revés.
+      letreros.push(ubicar(plano(3.9, 1.3, [256, 320, 384, 128]).rotateY(Math.PI), q, -l, 5.6));
+      surtidores.push(ubicar(colorear(new BoxGeometry(4, 1.4, 0.06).toNonIndexed(), 0x3b4249), q, -l, 5.6).translate(p.valor(p.tx, q) * 0.06, 0, p.valor(p.tz, q) * 0.06));
+      for (const d of [-1.5, 1.5]) surtidores.push(ubicar(colorear(new CylinderGeometry(0.06, 0.06, 6.4, 6).toNonIndexed(), 0x6d747b), q, -l + d, 2.6).translate(p.valor(p.tx, q) * 0.12, 0, p.valor(p.tz, q) * 0.12));
+    }
 
     // Señales: flechas en el exterior de las curvas y distancias antes de las frenadas fuertes.
     const carteles: BufferGeometry[] = [];
@@ -508,11 +588,11 @@ export class MundoPeru {
       tela.push(ubicar(g.translate(0.45, 3, 0), s, l, 0));
       mastiles.push(ubicar(colorear(new CylinderGeometry(0.035, 0.05, 4.9, 7), 0xc9ccd0).translate(0, 2.2, 0), s, l, 0));
     }
-    poner([...carteles, ...tela], cartel);
+    poner([...carteles, ...tela, ...letreros], cartel);
     poner(mastiles, metal);
 
     // Caserío de adobe junto a la recta y llamas pastando.
-    const casas: BufferGeometry[] = [];
+    const casas: BufferGeometry[] = surtidores;
     for (const [s, l, w, d, a] of [[60, 24, 5, 8, 0.1], [78, 27, 4.5, 6.5, -0.3], [44, 33, 4.5, 7, 1.4], [98, 25, 5, 9, 0.2], [66, 41, 4, 6, 0.8], [120, 30, 4.6, 7, -0.1], [-160, 26, 5, 8, 0.2], [-182, 30, 4.4, 6.4, -0.5], [1010, 26, 4.6, 7, 0.3], [1032, 31, 4.2, 6, -0.4]] as const) {
       const q = p.normalizar(s);
       const x = p.valor(p.x, q) + p.valor(p.tz, q) * l;
@@ -520,16 +600,18 @@ export class MundoPeru {
       casas.push(casa(w, d).rotateY(Math.atan2(p.valor(p.tx, q), p.valor(p.tz, q)) + Math.PI + a).translate(x, alturaTerreno(r.alturas, x, z) - 0.35, z));
     }
     poner(casas, colorido);
-    const rebano: BufferGeometry[] = [];
     const pos = new Vector3();
     const lanas = [0xe6dcc8, 0x8a5f3c, 0xf0e9da, 0x4a3427, 0xb98d5f].map(llama);
-    for (const s of [300, 640, 905, 1290, 1720, 2060, 2380]) for (let i = 0; i < 5; ) {
+    for (const s of [300, 640, 905, 1290, 1720, 2060, 2380]) {
+      // Una malla por grupo: las llamas del otro lado de la pista no se dibujan.
+      const rebano: BufferGeometry[] = [];
+      while (rebano.length < 5) {
       if (!this.sembrar(azar, p.normalizar(s + azar() * 34) / p.longitud, 3, 24, pos)) continue;
       const e = 0.8 + azar() * 0.25;
       rebano.push(lanas[Math.floor(azar() * 5)].clone().scale(e, e, e).rotateY(azar() * 6.28).translate(pos.x, pos.y - 0.03, pos.z));
-      i++;
+      }
+      poner(rebano, colorido);
     }
-    poner(rebano, colorido);
   }
 
   /** Mallas sueltas para medir el costo de los draw calls en la prueba de rendimiento. */

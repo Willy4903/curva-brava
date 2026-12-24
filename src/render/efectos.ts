@@ -2,9 +2,10 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicMater
 import type { AutoEnPista } from '../carrera/sesion';
 import { Suelo } from '../fisica/superficie';
 import type { AutoVisual } from './auto';
+import { EJES } from './piezas';
 
 const MARCAS = 900;
-const PARTICULAS = 220;
+const PARTICULAS = 320;
 
 /** Marcas de goma en anillo: al llenarse, las nuevas reemplazan a las más viejas. */
 export class Marcas {
@@ -129,7 +130,7 @@ export class Particulas {
     this.datos[i * 4 + 3] = this.azar();
   }
 
-  emitir(a: AutoEnPista, visual: AutoVisual, dt: number): void {
+  emitir(a: AutoEnPista, dt: number): void {
     const v = a.vehiculo;
     for (let i = 0; i < 4; i++) {
       const r = v.ruedas[i];
@@ -137,7 +138,8 @@ export class Particulas {
       const tierra = r.suelo === Suelo.Tierra || r.suelo === Suelo.Cesped;
       const ritmo = tierra ? Math.min(38, Math.abs(v.velocidad) * 1.5 + r.derrape * 2.5) : r.uso > 1.6 ? Math.min(34, r.derrape * 3.2) : 0;
       if (this.azar() > ritmo * dt) continue;
-      const h = visual.huella(i, this.h);
+      const [ex, ez] = EJES[i];
+      const h = this.h.set(v.pos[0] + v.m[0] * ex + v.m[6] * ez, r.contacto.altura, v.pos[2] + v.m[2] * ex + v.m[8] * ez);
       const k = tierra ? 0.12 : 0.25;
       this.lanzar(tierra ? 1 : 0, h.x + (this.azar() - 0.5) * 0.3, h.y + 0.15, h.z + (this.azar() - 0.5) * 0.3, v.vel[0] * k + (this.azar() - 0.5) * 1.6, 0.5 + this.azar() * 1.1, v.vel[2] * k + (this.azar() - 0.5) * 1.6, 0.8 + this.azar() * 0.9);
     }

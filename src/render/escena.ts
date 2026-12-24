@@ -6,6 +6,7 @@ import { ControlCamara } from './camara';
 import { CAPA_SOMBRA } from './capas';
 import { crearCupula, crearEntorno } from './cielo';
 import { Marcas, Particulas } from './efectos';
+import { Flota } from './flota';
 import { SOL, solEnAuto } from './materiales';
 import { MundoPeru } from './mundo-peru';
 import { alturaTerreno, luzEn, type RecursosMundo } from './recursos';
@@ -18,7 +19,8 @@ export class Escena {
   readonly texturas: Texture[];
   readonly control: ControlCamara;
   readonly mundo: MundoPeru;
-  readonly autos: AutoVisual[] = [];
+  readonly auto: AutoVisual;
+  readonly flota: Flota;
   /** Altura del lienzo en píxeles, para el tamaño de las partículas. */
   altoPx = 720;
   private readonly cupula;
@@ -26,6 +28,8 @@ export class Escena {
   private readonly particulas = new Particulas();
   private readonly sol = new Vector3(...SOL).normalize();
   private readonly w = new Vector3();
+  private readonly mira = new Vector3();
+  private readonly luzRival = (x: number, z: number) => luzEn(this.recursos, x, z, 0);
   private tiempo = 0;
   private luzSuave = 1;
 
@@ -41,7 +45,7 @@ export class Escena {
     this.cupula = crearCupula(r.panorama);
     this.escena.add(this.cupula);
 
-    this.mundo = new MundoPeru(sesion.pista, r, sesion.jugador.piloto.limite);
+    this.mundo = new MundoPeru(sesion.pista, r, sesion.ideal);
     this.escena.add(this.mundo.grupo, this.marcas.malla, this.particulas.puntos);
 
     this.luz.castShadow = true;
@@ -53,28 +57,15 @@ export class Escena {
     this.luz.shadow.normalBias = 0.025;
     this.escena.add(this.luz, this.luz.target);
 
-    const cg = sesion.jugador.vehiculo.datos.alturaCg;
-    this.autos.push(new AutoVisual(r.modelo, ['medio', 'alto'], COLORES[0].hex, cg));
-    this.escena.add(this.autos[0].grupo);
+    const { alturaCg, radioRueda } = sesion.jugador.vehiculo.datos;
+    this.auto = new AutoVisual(r.modelo, ['medio', 'alto'], COLORES[0].hex, alturaCg, radioRueda);
+    this.flota = new Flota(r.modelo, alturaCg, radioRueda);
+    this.escena.add(this.auto.grupo, this.flota.grupo);
     this.control = new ControlCamara(this.camara);
   }
 
-  /** Los rivales de la prueba de rendimiento se crean solo si hacen falta. */
-  private asegurarAutos(n: number): void {
-    while (this.autos.length < n) {
-      const a = new AutoVisual(this.recursos.modelo, ['bajo'], COLORES[this.autos.length % COLORES.length].hex, this.sesion.jugador.vehiculo.datos.alturaCg);
-      this.autos.push(a);
-      this.escena.add(a.grupo);
-    }
-  }
-
   aplicar(config: ConfigEscena): void {
-    this.asegurarAutos(config.autos);
-    this.autos.forEach((a, i) => {
-      a.grupo.visible = i < config.autos;
-      a.pintar(config.pintura);
-    });
-    this.sesion.activos = config.autos;
+    this.auto.pintar(config.pintura);
     this.mundo.vegetacion(config.vegetacion);
     this.mundo.objetos(config.objetosExtra);
     this.luz.castShadow = config.sombras > 0;
@@ -98,10 +89,10 @@ export class Escena {
   preparar(alfa: number, dt: number): void {
     this.tiempo += dt;
     const { sesion, recursos: r } = this;
-    for (let i = 0; i < sesion.activos; i++) this.autos[i].actualizar(sesion.autos[i], alfa, this.tiempo);
     const jugador = sesion.jugador;
-    const g = this.autos[0].grupo;
-    this.control.actualizar(jugador, this.autos[0], dt, this.tiempo, (x, z) => alturaTerreno(r.alturas, x, z));
+    this.auto.actualizar(jugador, alfa, this.tiempo);
+    const g = this.auto.grupo;
+    this.control.actualizar(jugador, this.auto, dt, this.tiempo, (x, z) => alturaTerreno(r.alturas, x, z));
 
     // El auto entra y sale de la sombra de los cerros con la luz precalculada del relieve.
     const directa = luzEn(r, g.position.x, g.position.z, 0);
@@ -109,9 +100,12 @@ export class Escena {
     solEnAuto.value = this.luzSuave;
     this.escena.environmentIntensity = 0.5 + 0.42 * this.luzSuave;
 
-    this.marcas.actualizar(jugador, this.autos[0]);
+    this.camara.getWorldDirection(this.w);
+    this.flota.actualizar(sesion, alfa, dt, this.tiempo, this.camara.position, this.mira.copy(this.w), this.luzRival);
+
+    this.marcas.actualizar(jugador, this.auto);
     if (dt > 0) {
-      for (let i = 0; i < sesion.activos; i++) this.particulas.emitir(sesion.autos[i], this.autos[i], dt);
+      for (let i = 0; i < sesion.activos; i++) if (i === 0 || sesion.autos[i].vehiculo.golpe > 2 || Math.abs(this.sesion.pista.separacion(jugador.vehiculo.ruedas[0].contacto.s, sesion.autos[i].vehiculo.ruedas[0].contacto.s)) < 90) this.particulas.emitir(sesion.autos[i], dt);
       this.particulas.avanzar(dt, this.altoPx, this.luzSuave);
     }
     this.mundo.trazada.uVelocidad.value = jugador.vehiculo.velocidad;

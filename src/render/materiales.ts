@@ -1,4 +1,4 @@
-import { type Material, type MeshStandardMaterial, type Texture, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
+import { type Material, MeshStandardMaterial, type Texture, Vector4, type WebGLProgramParametersWithUniforms } from 'three';
 import type { RecursosMundo } from './recursos';
 
 /** Dirección hacia el sol; debe coincidir con herramientas/mundo/panorama.js. */
@@ -72,6 +72,34 @@ export function conSolDelAuto<T extends Material>(m: T): T {
   parchar(m, 'sol-auto', (s) => {
     s.uniforms.uSolAuto = solEnAuto;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', 'uniform float uSolAuto;\n#include <common>').replace('#include <lights_fragment_end>', SOL_EN_AUTO);
+  });
+  return m;
+}
+
+/**
+ * Un solo material para un auto entero: pintura, vidrio, goma y metal se distinguen por el atributo `acabado`
+ * (pintura, rugosidad, metal, luz). Con `rivales`, cada instancia trae sus colores, su sol y sus luces de freno.
+ */
+export function materialUnido(rivales: boolean): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: 2 });
+  parchar(m, rivales ? 'unido-rivales' : 'unido', (s) => {
+    s.uniforms.uSolAuto = solEnAuto;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `attribute vec4 acabado; varying vec4 vAcabado; varying vec3 vPintura; varying vec2 vEstado; uniform float uSolAuto;
+        ${rivales ? 'attribute vec3 iPintura; attribute vec3 iFranja; attribute vec2 iEstado;' : ''}\n#include <common>`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vAcabado = acabado;
+        ${rivales ? `vEstado = iEstado;
+        // Dos franjas a lo largo de la carrocería.
+        float franja = smoothstep(.09, .11, abs(position.x)) * smoothstep(.31, .29, abs(position.x)) * step(.35, normal.y);
+        vPintura = mix(vec3(1.), mix(iPintura, iFranja, franja), acabado.x);` : 'vEstado = vec2(uSolAuto, 0.); vPintura = vec3(1.);'}`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', 'varying vec4 vAcabado; varying vec3 vPintura; varying vec2 vEstado;\n#include <common>')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vPintura;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vAcabado.y;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vAcabado.z;')
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = vAcabado.w > 1.5 ? vec3(1., .07, .05) * (.35 + 2.6 * vEstado.y) : vAcabado.w > .5 ? vec3(1.3, 1.45, 1.7) : vec3(0.);`)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directDiffuse *= vEstado.x; reflectedLight.directSpecular *= vEstado.x;');
   });
   return m;
 }

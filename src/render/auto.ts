@@ -1,8 +1,5 @@
 import {
   AdditiveBlending,
-  BufferAttribute,
-  type BufferGeometry,
-  CanvasTexture,
   Color,
   Group,
   type Material,
@@ -10,20 +7,19 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  type Object3D,
   PlaneGeometry,
   Quaternion,
   Sprite,
   SpriteMaterial,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AutoEnPista } from '../carrera/sesion';
 import { CAPA_SOMBRA } from './capas';
-import { conEscamas, conSolDelAuto } from './materiales';
+import { conEscamas, conSolDelAuto, materialUnido } from './materiales';
+import { EJES, ruedaUnida, siluetaLejana, texturaContacto, texturaMancha } from './piezas';
 
 export type Pintura = 'estandar' | 'fisica' | 'escamas';
-export type Detalle = 'alto' | 'medio' | 'bajo';
+export type Detalle = 'alto' | 'medio';
 
 export const COLORES = [
   { nombre: 'Rojo brasa', hex: 0xa30d14 },
@@ -45,82 +41,10 @@ function materialesComunes(): Record<string, Material> {
     luz: new MeshStandardMaterial({ color: 0xcfd8e6, emissive: 0xdfeaff, emissiveIntensity: 1.7, roughness: 0.2 }),
     cromo: new MeshStandardMaterial({ ...v, color: 0xc4c8cc, roughness: 0.16, metalness: 1 }),
     interior: new MeshStandardMaterial({ ...v, color: 0x17181b, roughness: 0.82 }),
-    caucho: new MeshStandardMaterial({ ...v, color: 0x17171a, roughness: 0.88 }),
-    metal: new MeshStandardMaterial({ ...v, color: 0xffffff, roughness: 0.3, metalness: 0.92 }),
     pinza: new MeshStandardMaterial({ color: 0xd9a017, roughness: 0.38, metalness: 0.1 }),
   };
 }
 let comunes: Record<string, Material> | undefined;
-
-const TONO: Record<string, Color> = { llanta: new Color(0x34373c), disco: new Color(0x868b91), cromo: new Color(0xc9ccd0) };
-
-/** Llanta, disco y tuercas comparten material: el tono va en los vértices y ahorra ocho draw calls por auto. */
-function unirMetales(rueda: Object3D, version: string): BufferGeometry {
-  const partes = ['llanta', 'disco', 'cromo'].map((n) => {
-    const g = (rueda.getObjectByName(`${version}-rueda-${n}`) as Mesh).geometry.clone();
-    const malla = rueda.getObjectByName(`${version}-rueda-${n}`)!;
-    malla.updateMatrix();
-    for (const a of ['position', 'normal', 'color']) g.setAttribute(a, desempacar(g, a));
-    g.applyMatrix4(malla.matrix);
-    const c = g.getAttribute('color');
-    const t = TONO[n];
-    for (let i = 0; i < c.count; i++) {
-      const o = c.getX(i);
-      c.setXYZ(i, t.r * o, t.g * o, t.b * o);
-    }
-    return g.index ? g.toNonIndexed() : g;
-  });
-  return mergeGeometries(partes);
-}
-
-/** El GLB guarda enteros cuantizados; para combinar geometrías hacen falta decimales de tres componentes. */
-function desempacar(g: BufferGeometry, nombre: string): BufferAttribute {
-  const a = g.getAttribute(nombre);
-  const d = new Float32Array(a.count * 3);
-  for (let i = 0; i < a.count; i++) {
-    d[i * 3] = a.getX(i);
-    d[i * 3 + 1] = a.getY(i);
-    d[i * 3 + 2] = a.getZ(i);
-  }
-  return new BufferAttribute(d, 3);
-}
-
-let mancha: CanvasTexture | undefined;
-export function texturaMancha(): CanvasTexture {
-  if (mancha) return mancha;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!;
-  const d = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  d.addColorStop(0, 'rgba(255,255,255,1)');
-  d.addColorStop(0.35, 'rgba(255,255,255,.55)');
-  d.addColorStop(0.7, 'rgba(255,255,255,.12)');
-  d.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = d;
-  g.fillRect(0, 0, 128, 128);
-  mancha = new CanvasTexture(c);
-  return mancha;
-}
-
-/** Oscurecimiento bajo el auto: rectángulo redondeado, casi negro al centro y difuso en el borde. */
-function texturaContacto(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  const d = g.createImageData(64, 128);
-  for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) {
-    const u = Math.abs(x + 0.5 - 32) / 32;
-    const v = Math.abs(y + 0.5 - 64) / 64;
-    const r = (u ** 5 + v ** 7) ** (1 / 6);
-    const t = Math.min(1, Math.max(0, (1 - r) / 0.34));
-    d.data[(y * 64 + x) * 4 + 3] = 255 * t * t * (3 - 2 * t);
-  }
-  g.putImageData(d, 0, 0);
-  return new CanvasTexture(c);
-}
-
-const EJES: readonly (readonly [number, number])[] = [[0.8, 1.3], [-0.8, 1.3], [0.8, -1.25], [-0.8, -1.25]];
 
 export class AutoVisual {
   readonly grupo = new Group();
@@ -138,10 +62,11 @@ export class AutoVisual {
   private readonly v = new Vector3();
   private readonly alturaCg: number;
 
-  constructor(modelo: Group, detalles: readonly Detalle[], color: number, alturaCg: number) {
+  constructor(modelo: Group, detalles: readonly Detalle[], color: number, alturaCg: number, radio: number) {
     if (!comunes) {
       comunes = materialesComunes();
       for (const m of Object.values(comunes)) conSolDelAuto(m);
+      comunes.rueda = materialUnido(false);
     }
     this.alturaCg = alturaCg;
     const base = { color: new Color(color), vertexColors: true };
@@ -162,7 +87,11 @@ export class AutoVisual {
     }
     for (const d of detalles) this.agregarVersion(modelo, d);
     this.mostrar(detalles[0]);
-    this.agregarSombra(modelo);
+    // Doble cara: la carrocería es una cáscara abierta y, con una sola, la sombra tendría huecos.
+    const sombra = new Mesh(siluetaLejana(modelo, alturaCg, radio), new MeshBasicMaterial({ side: 2, shadowSide: 2 }));
+    sombra.layers.set(CAPA_SOMBRA);
+    sombra.castShadow = true;
+    this.cuerpo.add(sombra);
 
     this.contacto = new Mesh(new PlaneGeometry(2.5, 5.2).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map: texturaContacto(), color: 0x000000, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, toneMapped: false }));
     this.contacto.renderOrder = 1;
@@ -195,21 +124,21 @@ export class AutoVisual {
     // Dos centímetros más bajo que el cálculo: cierra el hueco entre rueda y guardabarro.
     cuerpo.position.y = -this.alturaCg - 0.02;
     this.cuerpo.add(cuerpo);
-    const rueda = modelo.getObjectByName(`${d}-rueda`)!;
-    const metal = unirMetales(rueda, d);
-    const caucho = rueda.getObjectByName(`${d}-rueda-caucho`) as Mesh;
+    // En carrera la cámara va detrás: las ruedas delanteras y las pinzas casi no se ven.
+    const unida = ruedaUnida(modelo, d);
+    const delantera = d === 'medio' ? ruedaUnida(modelo, 'bajo') : unida;
     const pinza = modelo.getObjectByName(`${d}-pinza`) as Mesh;
     const ruedas = EJES.map(([x], i) => {
       const fijo = new Group();
       const giro = new Group();
-      const goma = new Mesh(caucho.geometry, comunes!.caucho);
-      goma.position.copy(caucho.position);
-      goma.quaternion.copy(caucho.quaternion);
-      goma.scale.copy(caucho.scale);
-      const aro = new Mesh(metal, comunes!.metal);
-      goma.receiveShadow = aro.receiveShadow = true;
-      giro.add(goma, aro);
+      const rueda = new Mesh(i < 2 ? delantera : unida, comunes!.rueda);
+      rueda.receiveShadow = true;
+      giro.add(rueda);
       giro.name = 'giro';
+      fijo.add(giro);
+      if (x < 0) fijo.rotation.y = Math.PI;
+      this.cubos[i].add(fijo);
+      if (d === 'medio') return fijo;
       const p = new Mesh(pinza.geometry, comunes!.pinza);
       p.position.copy(pinza.position);
       p.quaternion.copy(pinza.quaternion);
@@ -218,38 +147,10 @@ export class AutoVisual {
       // La pinza va detrás del eje delantero y delante del trasero.
       soporte.rotation.x = i < 2 ? Math.PI : 0;
       soporte.add(p);
-      fijo.add(giro, soporte);
-      if (x < 0) fijo.rotation.y = Math.PI;
-      this.cubos[i].add(fijo);
+      fijo.add(soporte);
       return fijo;
     });
     this.versiones.set(d, { cuerpo, ruedas });
-  }
-
-  private agregarSombra(modelo: Group): void {
-    // Doble cara: la carrocería es una cáscara abierta y, con una sola, la sombra tendría huecos.
-    const invisible = new MeshBasicMaterial({ side: 2, shadowSide: 2 });
-    for (const n of ['pintura', 'vidrio', 'negro', 'mate']) {
-      const m = modelo.getObjectByName(`bajo-${n}`) as Mesh;
-      const s = new Mesh(m.geometry, invisible);
-      s.position.copy(m.position);
-      s.position.y -= this.alturaCg;
-      s.quaternion.copy(m.quaternion);
-      s.scale.copy(m.scale);
-      s.layers.set(CAPA_SOMBRA);
-      s.castShadow = true;
-      this.cuerpo.add(s);
-    }
-    const caucho = modelo.getObjectByName('bajo-rueda-caucho') as Mesh;
-    for (const cubo of this.cubos) {
-      const s = new Mesh(caucho.geometry, invisible);
-      s.position.copy(caucho.position);
-      s.quaternion.copy(caucho.quaternion);
-      s.scale.copy(caucho.scale);
-      s.layers.set(CAPA_SOMBRA);
-      s.castShadow = true;
-      cubo.add(s);
-    }
   }
 
   mostrar(d: Detalle): void {

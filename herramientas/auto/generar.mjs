@@ -24,11 +24,11 @@ function malla(nombre, geo, mat) {
   return doc.createMesh(nombre).addPrimitive(p);
 }
 
-for (const [version, detalle, conAo] of RAPIDO ? [['alto', 0.8, false]] : [['alto', 1, true], ['medio', 0.33, true], ['bajo', 0.17, true]]) {
-  const sencillo = version === 'bajo';
+for (const [version, detalle, conAo] of RAPIDO ? [['alto', 0.8, false]] : [['alto', 1, true], ['medio', 0.33, true], ['bajo', 0.17, true], ['lejos', 0.07, true]]) {
+  const sencillo = version === 'bajo' || version === 'lejos';
   const P = construir({ detalle, sencillo });
   const G = Object.fromEntries(Object.entries(P).filter(([, l]) => l.length).map(([k, l]) => [k, juntar(l)]));
-  const { P: W, pinza } = rueda({ detalle: detalle === 1 ? 1 : detalle > 0.3 ? 0.55 : 0.3, sencillo });
+  const { P: W, pinza } = rueda({ detalle: detalle === 1 ? 1 : detalle > 0.3 ? 0.55 : detalle > 0.1 ? 0.3 : 0.1, sencillo });
   const R = Object.fromEntries(Object.entries(W).map(([k, l]) => [k, juntar(l)]));
   if (conAo) {
     const ruedas = [EJE_D, EJE_T].flatMap((z) => [VIA, -VIA].map((x) => { const g = R.caucho.clone(); g.translate(x, RADIO, z); return g; }));
@@ -51,4 +51,4 @@ await doc.transform(weld(), dedup({ propertyTypes: ['Accessor', 'Mesh'] }), mesh
 mkdirSync('public/modelos', { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 await io.write(process.env.SALIDA ?? 'public/modelos/deportivo.glb', doc);
-for (const v of RAPIDO ? ['alto'] : ['alto', 'medio', 'bajo']) { const c = Object.entries(cuenta).filter(([k]) => k.startsWith(v)), cuerpo = c.filter(([k]) => !/rueda|pinza/.test(k)).reduce((a, [, n]) => a + n, 0), r = c.filter(([k]) => /rueda|pinza/.test(k)).reduce((a, [, n]) => a + n, 0); console.log(v, 'cuerpo', cuerpo, 'rueda', r, 'total', cuerpo + r * 4); }
+for (const v of RAPIDO ? ['alto'] : ['alto', 'medio', 'bajo', 'lejos']) { const c = Object.entries(cuenta).filter(([k]) => k.startsWith(v)), cuerpo = c.filter(([k]) => !/rueda|pinza/.test(k)).reduce((a, [, n]) => a + n, 0), r = c.filter(([k]) => /rueda|pinza/.test(k)).reduce((a, [, n]) => a + n, 0); console.log(v, 'cuerpo', cuerpo, 'rueda', r, 'total', cuerpo + r * 4); }

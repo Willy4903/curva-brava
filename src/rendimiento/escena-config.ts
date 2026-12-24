@@ -16,11 +16,11 @@ export const CONFIG_BASE: Readonly<ConfigEscena> = {
   densidad: 2,
   sombras: 2048,
   pintura: 'escamas',
-  autos: 6,
+  autos: 10,
   vegetacion: 1,
   objetosExtra: 0,
   cargaCpu: 0,
 };
 
-/** En carrera corre un solo auto; los rivales llegan en la entrega siguiente. */
-export const CONFIG_CARRERA: Readonly<ConfigEscena> = { ...CONFIG_BASE, autos: 1 };
+/** Menú y contrarreloj: el jugador solo. */
+export const CONFIG_SOLO: Readonly<ConfigEscena> = { ...CONFIG_BASE, autos: 1 };

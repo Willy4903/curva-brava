@@ -147,7 +147,7 @@ export function construir({ detalle = 1, sencillo = false } = {}) {
 
 /** Rueda con la cara vista hacia +x. `pinza` no gira. */
 export function rueda({ detalle = 1, sencillo = false } = {}) {
-  if (sencillo) return ruedaSencilla();
+  if (sencillo) return detalle < 0.2 ? ruedaSencilla(9, 0) : ruedaSencilla();
   simple = false;
   const N = (n) => Math.max(8, Math.round(n * detalle)), R = RADIO, seg = N(56), P = { caucho: [], llanta: [], disco: [], cromo: [] }, torno = (pts, n = seg) => new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), n).rotateZ(-Math.PI / 2);
   const w = 0.135, b = []; b.push([0.248, -w * 0.9], [0.262, -w * 1.0], [0.29, -w * 1.06], [0.316, -w * 1.0], [0.328, -w * 0.88]); for (const [a, c] of [[-0.8, -0.56], [-0.46, -0.1], [0.1, 0.46], [0.56, 0.8]]) b.push([R - 0.001, w * a], [R, w * (a + c) / 2], [R - 0.001, w * c], [R - 0.0085, w * (c + 0.012)], [R - 0.0085, w * (c + 0.088)]); b.splice(-2); b.push([0.328, w * 0.88], [0.316, w * 1.0], [0.29, w * 1.06], [0.262, w * 1.0], [0.248, w * 0.9]); P.caucho.push(torno(b));
@@ -160,8 +160,8 @@ export function rueda({ detalle = 1, sencillo = false } = {}) {
   return { P, pinza };
 }
 
-function ruedaSencilla() {
+function ruedaSencilla(n = 22, radios = 10) {
   const torno = (pts, n) => new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(r, x)), n).rotateZ(-Math.PI / 2), w = 0.135, aro = [];
-  for (let i = 0; i < 10; i++) { const g = new THREE.BoxGeometry(0.02, 0.19, 0.03).translate(0.09, 0.145, 0); g.rotateX((i / 10) * Math.PI * 2); aro.push(g); }
-  return { P: { caucho: [torno([[0.248, -w * 0.9], [0.3, -w * 1.05], [RADIO, -w * 0.8], [RADIO, w * 0.8], [0.3, w * 1.05], [0.248, w * 0.9]], 22)], llanta: [torno([[0.25, 0.12], [0.236, 0.1], [0.222, -0.02], [0.25, -0.12]], 22), ...aro], disco: [torno([[0.0, 0.012], [0.186, 0.012], [0.186, -0.016]], 18)], cromo: [new THREE.BoxGeometry(0.02, 0.05, 0.05).translate(0.06, 0, 0)] }, pinza: [new THREE.BoxGeometry(0.075, 0.2, 0.07).translate(-0.005, 0, 0.165)] };
+  for (let i = 0; i < radios; i++) { const g = new THREE.BoxGeometry(0.02, 0.19, 0.03).translate(0.09, 0.145, 0); g.rotateX((i / radios) * Math.PI * 2); aro.push(g); }
+  return { P: { caucho: [torno([[0.248, -w * 0.9], [0.3, -w * 1.05], [RADIO, -w * 0.8], [RADIO, w * 0.8], [0.3, w * 1.05], [0.248, w * 0.9]], n)], llanta: [torno([[0.25, 0.12], [0.236, 0.1], [0.222, -0.02], [0.25, -0.12]], n), ...aro], disco: [torno([[0.0, 0.012], [0.186, 0.012], [0.186, -0.016]], n)], cromo: [new THREE.BoxGeometry(0.02, 0.05, 0.05).translate(0.06, 0, 0)] }, pinza: [new THREE.BoxGeometry(0.075, 0.2, 0.07).translate(-0.005, 0, 0.165)] };
 }
