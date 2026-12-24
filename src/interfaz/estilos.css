@@ -75,6 +75,7 @@ h2 { font-size: 22px; line-height: 1.15; }
 #dificultad { position: absolute; left: var(--izq); bottom: var(--inf); }
 #dificultad button { min-width: 88px; }
 #dificultad button:not([aria-pressed='true']) { background: rgb(16 19 23 / 0.72); }
+#b-ayuda { position: absolute; right: var(--der); top: var(--sup); background: rgb(16 19 23 / 0.72); }
 #colores { position: absolute; right: var(--der); bottom: var(--inf); display: flex; gap: 4px; }
 #colores button { width: 48px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 #colores button::before { content: ''; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / 0.55); }
@@ -201,7 +202,7 @@ body:not([data-toque]) #controles [data-control='turbo'] { bottom: calc(var(--in
 
 /* Listas: ajustes, pruebas y resultados */
 .lista { background: var(--noche); }
-[data-pantalla='ajustes'] #ajustes, [data-pantalla='tecnica'] #tecnica { display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+[data-pantalla='ajustes'] #ajustes, [data-pantalla='ayuda'] #ayuda, [data-pantalla='tecnica'] #tecnica { display: grid; grid-template-rows: auto 1fr; gap: 10px; }
 .lista > header { display: flex; justify-content: space-between; align-items: center; }
 .lista [data-desplaza] { overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
 #ajustes-cuerpo { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 4px 28px; align-content: start; }
@@ -215,6 +216,24 @@ body:not([data-toque]) #controles [data-control='turbo'] { bottom: calc(var(--in
 #tecnica nav { display: grid; gap: 8px; margin-top: 12px; max-width: 620px; }
 #tecnica nav button { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: baseline; padding: 11px 16px; text-align: left; white-space: nowrap; }
 #tecnica nav small { font-size: 13px; font-weight: 400; opacity: 0.8; }
+#ayuda-cuerpo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 32px; align-content: start; }
+#ayuda-cuerpo h3 { margin-bottom: 4px; font-size: 17px; }
+#ayuda-cuerpo p { color: var(--tenue); }
+#ayuda-cuerpo ul { margin: 0; padding: 0; list-style: none; }
+#ayuda-cuerpo li { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+#ayuda-cuerpo li b, #ayuda-cuerpo li span { display: block; }
+#ayuda-cuerpo li span { color: #cdd4da; font-size: 14px; }
+.muestra { display: grid; place-items: center; min-height: 44px; padding: 4px; border: 2px solid rgb(244 239 230 / 0.5); border-radius: 6px; background: var(--asfalto); font-size: 13px; font-style: normal; font-weight: 600; line-height: 1.1; text-align: center; }
+.muestra.verde { background: #3f9d63; }
+.muestra.rojo { background: var(--brasa); color: #14100e; }
+.muestra.azul { background: #2f79c9; }
+.muestra.dato { border-color: transparent; font-size: 15px; font-weight: 800; }
+.muestra.naranja { color: var(--brasa); font-size: 30px; }
+.muestra.verde-texto { color: var(--bien); }
+.muestra.amarillo { color: #ffc24a; font-size: 12px; }
+.muestra.linea { color: #29c76b; }
+.muestra.paso { border-radius: 50%; width: 44px; justify-self: center; font-size: 18px; }
+.muestra.aro-mini { width: 48px; min-height: 48px; justify-self: center; border-width: 6px; border-radius: 50%; background: radial-gradient(circle, var(--tenue) 22%, transparent 24%), linear-gradient(transparent 44%, var(--tenue) 44% 56%, transparent 56%); }
 dl { display: grid; gap: 4px; }
 dl div { display: grid; grid-template-columns: 104px 1fr; }
 dt { color: var(--tenue); }
@@ -250,7 +269,7 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 .capa { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgb(16 19 23 / 0.86); }
 .capa > div { max-width: 440px; padding: 20px; text-align: center; }
 .capa p { margin: 8px 0 16px; color: var(--tenue); }
-.capa footer { display: flex; justify-content: center; gap: 10px; }
+.capa footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 #girar { display: none; z-index: 20; background: var(--noche); }
 #girar svg { width: 72px; fill: none; stroke: var(--brasa); stroke-width: 3; stroke-linecap: round; margin-bottom: 12px; }
 @media (orientation: portrait) and (pointer: coarse) { #girar { display: grid; } }

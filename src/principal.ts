@@ -13,6 +13,7 @@ import { type Ayudas, AYUDAS_COMPLETAS } from './fisica/vehiculo';
 import { cargarPartida, type Dificultad, ESQUEMA_PARTIDA, guardarPartida, interpretarPartida, type NivelAyudas } from './guardado';
 import { abrirDialogo, cerrarDialogo, crear, elemento, entero, numero } from './interfaz/dom';
 import { pintarAjustes } from './interfaz/pantalla-ajustes';
+import { pintarAyuda } from './interfaz/pantalla-ayuda';
 import { mostrarResultados } from './interfaz/pantalla-resultados';
 import { PantallaTactil } from './interfaz/pantalla-tactil';
 import { Tablero } from './interfaz/tablero';
@@ -27,7 +28,7 @@ import { cargarRegistro, compartirArchivo, compartirRegistro, guardarRegistro } 
 import { ResolucionDinamica } from './rendimiento/resolucion-dinamica';
 import type { Visor } from './render/visor';
 
-type Pantalla = 'inicio' | 'escena' | 'ajustes' | 'tecnica' | 'tactil' | 'resultados';
+type Pantalla = 'inicio' | 'escena' | 'ajustes' | 'ayuda' | 'tecnica' | 'tactil' | 'resultados';
 type Modo = 'exhibicion' | 'carrera' | 'edicion' | 'barrido' | 'resistencia';
 
 const parametros = new URLSearchParams(location.search);
@@ -475,6 +476,7 @@ function opcionesPausa(): Parameters<typeof abrirDialogo>[2] {
   return [
     { texto: 'Continuar', principal: true, accion: reanudar },
     { texto: 'Reiniciar', accion: () => correr() },
+    { texto: 'Ayuda', accion: abrirAyuda },
     { texto: panel.hidden ? 'Ver panel' : 'Ocultar panel', accion: () => {
       panel.hidden = !panel.hidden;
       hastaPanel = 0;
@@ -601,6 +603,23 @@ function abrirAjustes(): void {
   abrirLista('ajustes');
 }
 
+/** Se abre desde el menú o desde la pausa, y vuelve al mismo lugar. */
+function abrirAyuda(): void {
+  pintarAyuda(elemento('ayuda-cuerpo'));
+  elemento('ayuda-cuerpo').scrollTop = 0;
+  abrirLista('ayuda');
+}
+
+function cerrarAyuda(): void {
+  if (!enPausa) {
+    volverAlInicio();
+    return;
+  }
+  irA('escena');
+  visor?.dibujar(paso.alfa, 0);
+  mostrarPausa();
+}
+
 /** Los controles se arrastran sobre la pista detenida. */
 function editarControles(): void {
   fijarModo('edicion');
@@ -642,6 +661,8 @@ for (const b of elemento('dificultad').querySelectorAll('button')) {
     pintarInicio();
   });
 }
+alPulsar('b-ayuda', abrirAyuda);
+alPulsar('b-ayuda-volver', cerrarAyuda);
 alPulsar('b-ajustes', abrirAjustes);
 alPulsar('b-ajustes-volver', volverAlInicio);
 alPulsar('b-tecnica', () => abrirLista('tecnica'));

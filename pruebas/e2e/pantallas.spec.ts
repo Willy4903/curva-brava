@@ -222,6 +222,31 @@ test('ajustes: se guardan, cambian el esquema y permiten mover los controles', a
   expect(errores).toEqual([]);
 });
 
+test('ayuda: explica cada botón de la pista y vuelve al menú o a la pausa', async ({ page }) => {
+  const errores = vigilarErrores(page);
+  await abrir(page);
+  await page.getByRole('button', { name: 'Ayuda' }).tap();
+  await page.screenshot(captura('ayuda'));
+  // Ningún botón de la carrera se queda sin explicación.
+  const explicados = await page.locator('#ayuda-cuerpo li b').allTextContents();
+  for (const n of ['Volante', 'Gas', 'Freno', 'Turbo', 'Freno de mano', 'Marchas', 'Cámara', 'Pausa', 'Combustible', 'Mapa']) expect(explicados).toContain(n);
+  const ancho = await page.locator('#ayuda-cuerpo').evaluate((e) => e.scrollWidth - e.clientWidth);
+  expect(ancho).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Entendido' }).tap();
+  await expect(page.locator('#b-correr')).toBeVisible();
+
+  await correr(page, 'carrera');
+  await page.locator('#b-pausa').tap();
+  await page.locator('#dialogo').getByRole('button', { name: 'Ayuda' }).tap();
+  await expect(page.locator('#ayuda-cuerpo')).toBeVisible();
+  await page.getByRole('button', { name: 'Entendido' }).tap();
+  await expect(page.locator('#dialogo-titulo')).toHaveText('En pausa');
+  await page.screenshot(captura('pausa'));
+  await page.getByRole('button', { name: 'Continuar' }).tap();
+  expect(await page.evaluate(() => __curvaBrava.activo() && __curvaBrava.modo() === 'carrera')).toBe(true);
+  expect(errores).toEqual([]);
+});
+
 test('ciclo de vida: pausa al ocultar y al girar; continúa solo cuando se pide', async ({ page }) => {
   await abrir(page);
   await correr(page);
