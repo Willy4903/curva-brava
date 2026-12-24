@@ -15,38 +15,77 @@
     <link rel="apple-touch-icon" href="./iconos/apple-touch-icon.png" />
   </head>
   <body data-pantalla="inicio">
-    <canvas id="lienzo" aria-label="Escena de prueba"></canvas>
+    <canvas id="lienzo" aria-label="Pista en 3D"></canvas>
+
+    <div id="carga"><h1>Curva Brava</h1><p id="carga-texto">Cargando los Andes</p><i><i id="carga-barra"></i></i></div>
 
     <main id="inicio" class="pantalla">
       <header>
         <h1>Curva<br />Brava</h1>
-        <p class="fase">Fase 0: prueba técnica</p>
+        <p class="lugar"><b id="circuito"></b><span id="circuito-datos"></span></p>
+        <p id="record"></p>
+      </header>
+      <nav>
+        <button id="b-correr" class="principal">Correr</button>
+        <button id="b-ajustes">Ajustes</button>
+        <button id="b-tecnica">Pruebas técnicas</button>
+        <button id="b-completa" hidden>Pantalla completa</button>
+      </nav>
+      <div id="colores" role="group" aria-label="Color del auto"></div>
+    </main>
+
+    <section id="escena" class="pantalla" aria-label="Carrera">
+      <div id="tablero">
+        <div id="tiempos"><b id="t-vuelta"></b><strong id="t-actual"></strong><dl><div><dt>Última</dt><dd id="t-ultima"></dd></div><div><dt>Mejor</dt><dd id="t-mejor"></dd></div></dl></div>
+        <canvas id="mapa" width="250" height="210" aria-hidden="true"></canvas>
+        <div id="cuadrante"><b id="marcha"></b><strong id="velocidad"></strong><small>km/h</small><div id="rpm"><i></i></div><p><i id="l-abs">ABS</i><i id="l-tc">TC</i><i id="l-esc">ESC</i></p></div>
+        <p id="mensaje" role="status"></p>
+        <p id="contrario" hidden>Sentido contrario</p>
+        <b id="cuenta" aria-live="assertive"></b>
+      </div>
+      <div id="controles">
+        <div data-control="volante"><i class="aro"><i></i></i></div>
+        <button data-control="izquierda" aria-label="Girar a la izquierda">◀</button>
+        <button data-control="derecha" aria-label="Girar a la derecha">▶</button>
+        <button data-control="bajar" aria-label="Bajar marcha">−</button>
+        <button data-control="subir" aria-label="Subir marcha">+</button>
+        <button data-control="mano">Freno de mano</button>
+        <button data-control="turbo"><i id="turbo-nivel"></i><span>Turbo</span></button>
+        <button data-control="freno"><i></i><span>Freno</span></button>
+        <button data-control="gas"><i></i><span>Gas</span></button>
+      </div>
+      <pre id="panel" hidden></pre>
+      <div id="avance" hidden><span id="avance-texto"></span><i><i id="avance-barra"></i></i></div>
+      <div id="mandos"><button id="b-camara" aria-label="Cambiar cámara">Cámara</button><button id="b-pausa" aria-label="Pausa">II</button></div>
+      <div id="edicion" hidden><p>Arrastra cada control a donde te quede cómodo.</p><button id="b-restaurar">Restaurar</button><button id="b-listo" class="principal">Listo</button></div>
+    </section>
+
+    <section id="ajustes" class="pantalla lista">
+      <header><h2>Ajustes</h2><div><button id="b-ajustes-volver" class="principal">Listo</button></div></header>
+      <div id="ajustes-cuerpo" data-desplaza></div>
+    </section>
+
+    <section id="tecnica" class="pantalla lista">
+      <header><h2>Pruebas técnicas</h2><div><button id="b-tecnica-volver">Volver</button></div></header>
+      <div data-desplaza>
         <dl id="estado">
           <div><dt>Versión</dt><dd id="est-version"></dd></div>
           <div><dt>Instalada</dt><dd id="est-instalada"></dd></div>
           <div><dt>Sin internet</dt><dd id="est-offline">Preparando</dd></div>
         </dl>
+        <nav>
+          <button id="b-barrido" class="principal"><b>Medir rendimiento</b><small>16 casos, unos 3 min</small></button>
+          <button id="b-resistencia"><b>Prueba de 10 minutos</b><small>Efecto del calor</small></button>
+          <button id="b-tactil"><b>Diagnóstico táctil</b><small>Dedos, bordes y latencia</small></button>
+          <button id="b-resultados"><b>Resultados</b><small>Ver y compartir el registro</small></button>
+        </nav>
         <p id="ayuda-instalar" hidden>Para instalar: Compartir, luego "Agregar a inicio".</p>
-      </header>
-      <nav>
-        <button id="b-barrido" class="principal"><b>Medir rendimiento</b><small>16 casos, unos 3 min</small></button>
-        <button id="b-resistencia"><b>Prueba de 10 minutos</b><small>Efecto del calor</small></button>
-        <button id="b-tactil"><b>Diagnóstico táctil</b><small>Dedos, bordes y latencia</small></button>
-        <button id="b-escena"><b>Ver escena</b><small>Seis autos en pista</small></button>
-        <button id="b-resultados"><b>Resultados</b><small>Ver y compartir el registro</small></button>
-        <button id="b-completa" hidden><b>Pantalla completa</b></button>
-      </nav>
-    </main>
-
-    <section id="escena" class="pantalla" aria-label="Prueba en curso">
-      <pre id="panel" hidden></pre>
-      <div id="avance" hidden><span id="avance-texto"></span><i><i id="avance-barra"></i></i></div>
-      <div id="mandos"><button id="b-panel" aria-pressed="false">Panel</button><button id="b-salir">Salir</button></div>
+      </div>
     </section>
 
     <section id="tactil" class="pantalla" aria-label="Diagnóstico táctil"></section>
 
-    <section id="resultados" class="pantalla">
+    <section id="resultados" class="pantalla lista">
       <header><h2>Resultados</h2><div><button id="b-compartir" class="principal">Compartir registro</button><button id="b-volver">Volver</button></div></header>
       <div id="resultados-cuerpo" data-desplaza></div>
     </section>

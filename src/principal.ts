@@ -1,62 +1,102 @@
 import './interfaz/estilos.css';
+import { Sonido } from './audio/sonido';
+import { formatearTiempo } from './carrera/cronometro';
+import { Sesion } from './carrera/sesion';
+import datosDeportivo from './datos/deportivo.json';
+import { validarAuto, validarCircuito } from './datos/esquemas';
+import datosPeru from './datos/peru.json';
 import { bloquearGestos } from './entrada/bloqueos';
+import { CONTROLES_MOVIBLES, Controles } from './entrada/controles';
 import { DT_FISICA, PasoFijo } from './fisica/paso-fijo';
-import { abrirDialogo, cerrarDialogo, elemento, entero, numero } from './interfaz/dom';
+import { type Ayudas, AYUDAS_COMPLETAS } from './fisica/vehiculo';
+import { cargarPartida, ESQUEMA_PARTIDA, guardarPartida, interpretarPartida, type NivelAyudas } from './guardado';
+import { abrirDialogo, cerrarDialogo, crear, elemento, entero, numero } from './interfaz/dom';
+import { pintarAjustes } from './interfaz/pantalla-ajustes';
 import { mostrarResultados } from './interfaz/pantalla-resultados';
 import { PantallaTactil } from './interfaz/pantalla-tactil';
+import { Tablero } from './interfaz/tablero';
 import { Bucle } from './nucleo/bucle';
 import { type Actualizaciones, registrarServiceWorker } from './pwa/actualizaciones';
 import { CargaCpu } from './rendimiento/carga-cpu';
-import { CONFIG_BASE, type ConfigEscena } from './rendimiento/escena-config';
+import { CONFIG_BASE, CONFIG_CARRERA, type ConfigEscena } from './rendimiento/escena-config';
 import { VentanaCuadros } from './rendimiento/estadisticas';
 import { Barrido, DURACIONES, type Duraciones, type Medidor, Resistencia } from './rendimiento/pruebas-rendimiento';
 import { medirRefresco } from './rendimiento/refresco';
-import { cargarRegistro, compartirRegistro, guardarRegistro } from './rendimiento/registro';
+import { cargarRegistro, compartirArchivo, compartirRegistro, guardarRegistro } from './rendimiento/registro';
 import { ResolucionDinamica } from './rendimiento/resolucion-dinamica';
 import type { Visor } from './render/visor';
 
-type Pantalla = 'inicio' | 'escena' | 'tactil' | 'resultados';
-type Modo = 'libre' | 'barrido' | 'resistencia';
+type Pantalla = 'inicio' | 'escena' | 'ajustes' | 'tecnica' | 'tactil' | 'resultados';
+type Modo = 'exhibicion' | 'carrera' | 'edicion' | 'barrido' | 'resistencia';
 
 const parametros = new URLSearchParams(location.search);
 /** ?prueba=1 expone controles internos y acorta las duraciones para las pruebas automáticas. */
 const MODO_PRUEBA = parametros.get('prueba') === '1';
-const duraciones: Duraciones = MODO_PRUEBA
-  ? { calentamiento: 0.05, medicion: 0.2, resistencia: 2, tramo: 0.5, cuadrosForzados: 1 }
-  : DURACIONES;
+const duraciones: Duraciones = MODO_PRUEBA ? { calentamiento: 0.05, medicion: 0.2, resistencia: 2, tramo: 0.5, cuadrosForzados: 1 } : DURACIONES;
+const CUENTA = MODO_PRUEBA ? 0.5 : 3.6;
 
+const AYUDAS: Record<NivelAyudas, Ayudas> = {
+  completas: { ...AYUDAS_COMPLETAS },
+  medias: { abs: true, traccion: true, estabilidad: false, cambioAutomatico: true, direccion: 0.7 },
+  ninguna: { abs: false, traccion: false, estabilidad: false, cambioAutomatico: true, direccion: 0.35 },
+};
+
+const partida = cargarPartida();
 const registro = cargarRegistro();
 const lienzo = elemento<HTMLCanvasElement>('lienzo');
 const panel = elemento<HTMLPreElement>('panel');
 const barra = elemento('avance-barra');
 const textoAvance = elemento('avance-texto');
+const sesion = new Sesion(validarAuto(datosDeportivo), validarCircuito(datosPeru));
+const controles = new Controles(elemento('controles'), partida);
+const tablero = new Tablero(sesion);
+const sonido = new Sonido();
 const paso = new PasoFijo();
 const carga = new CargaCpu();
 const ventana = new VentanaCuadros(120);
+const ventanaCarrera = new VentanaCuadros(60 * 60 * 3);
 const bucle = new Bucle(alCuadro);
 
 let visor: Visor | undefined;
-let config: ConfigEscena = { ...CONFIG_BASE };
+let modo: Modo = 'exhibicion';
+let config: ConfigEscena = { ...CONFIG_CARRERA };
 let resolucion: ResolucionDinamica | undefined;
 let prueba: Barrido | Resistencia | undefined;
 let enPausa = false;
 let preparando = false;
 let guardados = 0;
 let hastaPanel = 0;
+let cuentaVista = -1;
 let bloqueoPantalla: WakeLockSentinel | undefined;
 let actualizaciones: Actualizaciones | undefined;
 
 const vertical = matchMedia('(orientation: portrait) and (pointer: coarse)');
-
-function pantalla(): Pantalla {
-  return document.body.dataset.pantalla as Pantalla;
-}
+const pantalla = () => document.body.dataset.pantalla as Pantalla;
 
 function irA(destino: Pantalla): void {
   document.body.dataset.pantalla = destino;
 }
 
-// --- Escena y mediciones ---
+function fijarModo(m: Modo): void {
+  modo = m;
+  document.body.dataset.modo = m === 'barrido' || m === 'resistencia' ? 'medicion' : m;
+  sesion.jugador.automatico = m !== 'carrera';
+  controles.activo = m === 'carrera';
+  controles.soltarTodo();
+}
+
+function aplicarPartida(): void {
+  sesion.ayudas = { ...AYUDAS[partida.ayudas], cambioAutomatico: !partida.manual };
+  controles.aplicarAjustes();
+  sonido.fijarVolumen(partida.sonido);
+  if (visor) {
+    visor.escena.control.calma = partida.calma;
+    visor.escena.autos[0].color(visor.colores[partida.color].hex);
+    visor.escena.mundo.lineaTrazada.visible = partida.trazada && modo === 'carrera';
+  }
+}
+
+// --- Bucle ---
 
 const medidor: Medidor = {
   aplicar(nueva, dinamica) {
@@ -71,7 +111,7 @@ const medidor: Medidor = {
     const inicio = performance.now();
     for (let i = 0; i < cuadros; i++) {
       for (let k = 0; k < 2; k++) {
-        visor.escena.paso();
+        sesion.paso();
         carga.ejecutar(config.cargaCpu / 2);
       }
       visor.dibujar(1, 1 / 60);
@@ -90,14 +130,17 @@ function alCuadro(intervaloMs: number): void {
   const inicio = performance.now();
   const pasos = paso.avanzar(intervaloMs / 1000);
   for (let i = 0; i < pasos; i++) {
-    visor.escena.paso();
-    // La carga se expresa por cuadro de 60 Hz, es decir, dos pasos de física.
+    // La entrada se lee en cada paso: el toque actúa en el siguiente paso de física.
+    if (modo === 'carrera') controles.leer(sesion.jugador.mandos, DT_FISICA);
+    sesion.paso();
     carga.ejecutar(config.cargaCpu * DT_FISICA * 60);
   }
+  if (modo === 'carrera') atenderCarrera();
   visor.dibujar(paso.alfa, intervaloMs / 1000);
   const cpu = performance.now() - inicio;
 
   ventana.agregar(intervaloMs, cpu);
+  if (modo === 'carrera') ventanaCarrera.agregar(intervaloMs, cpu);
   if (resolucion?.registrar(intervaloMs)) visor.fijarDensidad(resolucion.densidad);
   if (prueba) {
     prueba.cuadro(intervaloMs, cpu);
@@ -109,6 +152,51 @@ function alCuadro(intervaloMs: number): void {
     hastaPanel = 500;
     actualizarTextos();
   }
+}
+
+function atenderCarrera(): void {
+  const c = sesion.cronometro;
+  sonido.actualizar(sesion.jugador);
+  if (sesion.golpe > 1.2) {
+    sonido.golpe(sesion.golpe);
+    visor?.escena.control.golpear(sesion.golpe / 9);
+  }
+  sesion.golpe = 0;
+  const cuenta = Math.ceil(sesion.cuenta - 0.6);
+  if (cuenta !== cuentaVista) {
+    cuentaVista = cuenta;
+    elemento('cuenta').textContent = cuenta > 0 ? String(cuenta) : sesion.cuenta > 0 ? '¡Ya!' : '';
+    if (cuenta > 0) sonido.aviso(440);
+    else if (sesion.cuenta > 0) {
+      sesion.cuenta = 0;
+      sonido.aviso(880, 0.4);
+      tablero.mensaje('¡Ya!', 'bien', 1);
+      elemento('cuenta').textContent = '';
+    }
+  }
+  const e = sesion.evento;
+  sesion.evento = 'nada';
+  if (e === 'anulada') tablero.mensaje('Vuelta anulada: saliste de la pista', 'mal');
+  else if (e === 'vuelta') {
+    const u = c.ultima!;
+    const previo = partida.records[sesion.circuito.id];
+    if (!u.valida) tablero.mensaje(`Vuelta anulada, ${formatearTiempo(u.tiempo)}`, 'mal', 4);
+    else if (!previo || u.tiempo < previo.tiempo) {
+      partida.records[sesion.circuito.id] = u;
+      guardarPartida(partida);
+      tablero.mensaje(`Récord: ${formatearTiempo(u.tiempo)}`, 'bien', 4.5);
+      sonido.aviso(1175, 0.5);
+    } else tablero.mensaje(`${formatearTiempo(u.tiempo)}, a ${numero(u.tiempo - previo.tiempo, 3)} s del récord`, '', 4);
+  } else if (e === 'sector') {
+    const previo = partida.records[sesion.circuito.id];
+    const i = c.sector - 1;
+    if (previo && c.valida) {
+      const referencia = previo.sectores.slice(0, i + 1).reduce((a, b) => a + b);
+      const d = c.actual - referencia;
+      tablero.mensaje(`Sector ${i + 1}: ${d < 0 ? '−' : '+'}${numero(Math.abs(d), 3)}`, d < 0 ? 'bien' : 'mal');
+    }
+  }
+  tablero.actualizar();
 }
 
 function actualizarTextos(): void {
@@ -136,40 +224,88 @@ function guardarAvance(forzar = false): void {
   if (cantidad === 0 || (cantidad === guardados && !forzar)) return;
   guardados = cantidad;
   const fecha = new Date().toISOString();
-  if (p instanceof Barrido) {
-    registro.barrido = { fecha, interrupciones: p.interrupciones, completo: p.terminado, casos: p.resultados };
-  } else {
-    registro.resistencia = { fecha, interrupciones: p.interrupciones, completa: p.terminado, tramos: p.tramos };
-  }
+  if (p instanceof Barrido) registro.barrido = { fecha, interrupciones: p.interrupciones, completo: p.terminado, casos: p.resultados };
+  else registro.resistencia = { fecha, interrupciones: p.interrupciones, completa: p.terminado, tramos: p.tramos };
   guardarRegistro(registro);
 }
 
-function esperarCuadros(n: number): Promise<void> {
-  return new Promise((resolver) => {
+const esperarCuadros = (n: number) =>
+  new Promise<void>((resolver) => {
     const siguiente = () => (n-- > 0 ? requestAnimationFrame(siguiente) : resolver());
     siguiente();
   });
+
+// --- Modos ---
+
+/** El auto rueda solo detrás del menú. */
+function exhibir(): void {
+  prueba = undefined;
+  enPausa = false;
+  fijarModo('exhibicion');
+  irA('inicio');
+  pintarInicio();
+  sonido.pausar(true);
+  if (!visor) return;
+  medidor.aplicar({ ...CONFIG_CARRERA }, true);
+  sesion.formar();
+  sesion.cuenta = Infinity;
+  visor.escena.control.modo = 'exhibicion';
+  visor.escena.autos[0].mostrar('alto');
+  visor.escena.reiniciar();
+  aplicarPartida();
+  reiniciarMedicion();
+  if (!vertical.matches && document.visibilityState !== 'hidden') bucle.iniciar();
 }
 
-async function obtenerVisor(): Promise<Visor> {
-  if (visor) return visor;
-  const modulo = await import('./render/visor');
-  visor = new modulo.Visor(lienzo, alPerderContexto, alRecuperarContexto);
-  const instalada = estaInstalada();
-  registro.dispositivo = {
-    agente: navigator.userAgent,
-    pantalla: `${screen.width} x ${screen.height}, vista ${innerWidth} x ${innerHeight}`,
-    densidadPantalla: devicePixelRatio,
-    instalada,
-    gpu: visor.descripcionGpu(),
-    texturaMaxima: visor.renderer.capabilities.maxTextureSize,
-  };
-  return visor;
+function reiniciarMedicion(): void {
+  paso.reiniciar();
+  ventana.vaciar();
+  resolucion?.descartarVentana();
 }
 
-async function abrirEscena(modo: Modo): Promise<void> {
-  if (preparando) return;
+function correr(): void {
+  if (!visor || visor.contextoPerdido) return;
+  sonido.iniciar();
+  sonido.pausar(false);
+  void pedirPantallaEncendida();
+  if (partida.controles === 'inclinacion' && !controles.inclinacionLista) {
+    // Tras reabrir la app, iOS pide de nuevo el permiso; este toque sirve para solicitarlo.
+    void controles.pedirInclinacion().then((ok) => {
+      if (ok) return;
+      partida.controles = 'volante';
+      aplicarPartida();
+      tablero.mensaje('Sin permiso de movimiento: usas el volante', 'mal', 4);
+    });
+  }
+  medidor.aplicar({ ...CONFIG_CARRERA }, true);
+  sesion.formar();
+  const record = partida.records[sesion.circuito.id];
+  if (record) sesion.cronometro.mejor = record;
+  sesion.cuenta = CUENTA;
+  sesion.golpe = 0;
+  cuentaVista = -1;
+  elemento('cuenta').textContent = '';
+  ventanaCarrera.vaciar();
+  fijarModo('carrera');
+  const e = visor.escena;
+  e.control.modo = 'persecucion';
+  e.autos[0].mostrar('medio');
+  e.reiniciar();
+  elemento('avance').hidden = true;
+  irA('escena');
+  aplicarPartida();
+  enPausa = false;
+  reiniciarMedicion();
+  tablero.actualizar();
+  if (vertical.matches) pausar();
+  else bucle.iniciar();
+}
+
+async function medir(tipo: 'barrido' | 'resistencia'): Promise<void> {
+  if (preparando || !visor) return;
   preparando = true;
+  bucle.detener();
+  fijarModo(tipo);
   irA('escena');
   elemento('avance').hidden = false;
   barra.style.transform = 'scaleX(0)';
@@ -177,38 +313,26 @@ async function abrirEscena(modo: Modo): Promise<void> {
   try {
     void pedirPantallaEncendida();
     await esperarCuadros(2);
-    if (modo !== 'libre') {
-      registro.refresco = await medirRefresco();
-      if (registro.refresco.limitadoA30 && !(await aceptarLimite())) {
-        salir();
-        return;
-      }
-      textoAvance.textContent = 'Preparando la escena';
-      await esperarCuadros(2);
+    registro.refresco = await medirRefresco();
+    if (registro.refresco.limitadoA30 && !(await aceptarLimite())) {
+      salir();
+      return;
     }
-    const v = await obtenerVisor();
     // Durante la espera el usuario pudo pausar y salir.
     if (pantalla() !== 'escena') return;
     carga.calibrar();
-    v.ajustar();
-    v.escena.reiniciarCamara();
-    paso.reiniciar();
-    ventana.vaciar();
+    sesion.formar();
+    sesion.cuenta = 0;
+    visor.escena.control.modo = 'persecucion';
+    visor.escena.autos[0].mostrar('medio');
+    visor.escena.reiniciar();
+    aplicarPartida();
     guardados = 0;
-    if (modo === 'barrido') prueba = new Barrido(medidor, duraciones);
-    else if (modo === 'resistencia') prueba = new Resistencia(medidor, duraciones);
-    else {
-      prueba = undefined;
-      medidor.aplicar({ ...CONFIG_BASE }, true);
-    }
-    if (prueba) registro.memoriaTexturasMB = v.memoriaMB();
-    elemento('avance').hidden = modo === 'libre';
+    prueba = tipo === 'barrido' ? new Barrido(medidor, duraciones) : new Resistencia(medidor, duraciones);
+    registro.memoriaTexturasMB = visor.memoriaMB();
+    reiniciarMedicion();
     if (vertical.matches || document.visibilityState === 'hidden') pausar();
     if (!enPausa) bucle.iniciar();
-  } catch (error) {
-    salir();
-    const detalle = error instanceof Error ? error.message : String(error);
-    abrirDialogo('No se pudo abrir la escena', detalle, [{ texto: 'Cerrar', principal: true, accion: () => undefined }]);
   } finally {
     preparando = false;
   }
@@ -216,14 +340,10 @@ async function abrirEscena(modo: Modo): Promise<void> {
 
 function aceptarLimite(): Promise<boolean> {
   return new Promise((resolver) => {
-    abrirDialogo(
-      'El iPhone limita la animación a 30 fps',
-      'Suele ser el modo de bajo consumo. Desactívalo en Ajustes, Batería, y vuelve a medir. Con el límite activo la medición no sirve.',
-      [
-        { texto: 'Volver', principal: true, accion: () => resolver(false) },
-        { texto: 'Medir igual', accion: () => resolver(true) },
-      ],
-    );
+    abrirDialogo('El iPhone limita la animación a 30 fps', 'Suele ser el modo de bajo consumo. Desactívalo en Ajustes, Batería, y vuelve a medir. Con el límite activo la medición no sirve.', [
+      { texto: 'Volver', principal: true, accion: () => resolver(false) },
+      { texto: 'Medir igual', accion: () => resolver(true) },
+    ]);
   });
 }
 
@@ -236,17 +356,34 @@ function terminarPrueba(): void {
 function salir(): void {
   bucle.detener();
   if (prueba && !prueba.terminado) guardarAvance(true);
-  prueba = undefined;
-  enPausa = false;
+  if (modo === 'carrera' && ventanaCarrera.cantidad > 600) {
+    registro.carrera = { fecha: new Date().toISOString(), vueltas: sesion.cronometro.vueltas, resumen: ventanaCarrera.resumir(), densidad: visor?.densidad ?? 0 };
+    guardarRegistro(registro);
+  }
+  const volverATecnica = modo === 'barrido' || modo === 'resistencia';
   cerrarDialogo();
   void bloqueoPantalla?.release();
   bloqueoPantalla = undefined;
+  exhibir();
+  if (volverATecnica) abrirLista('tecnica');
+}
+
+/** Las pantallas opacas detienen el dibujo: no tiene sentido gastar batería detrás. */
+function abrirLista(p: Pantalla): void {
+  bucle.detener();
+  irA(p);
+}
+
+function volverAlInicio(): void {
   irA('inicio');
+  pintarInicio();
+  reiniciarMedicion();
+  if (visor && !visor.contextoPerdido && !vertical.matches) bucle.iniciar();
 }
 
 function abrirResultados(): void {
   mostrarResultados(elemento('resultados-cuerpo'), registro);
-  irA('resultados');
+  abrirLista('resultados');
 }
 
 // --- Ciclo de vida ---
@@ -257,16 +394,22 @@ async function pedirPantallaEncendida(): Promise<void> {
     bloqueoPantalla = await navigator.wakeLock.request('screen');
     if (pantalla() !== 'escena') await bloqueoPantalla.release();
   } catch {
-    // iOS puede negarlo, por ejemplo con batería baja. La prueba sigue; el bloqueo solo la pausaría.
+    // iOS puede negarlo, por ejemplo con batería baja. El juego sigue igual.
   }
 }
 
 function pausar(): void {
-  if (pantalla() !== 'escena' || enPausa) return;
-  const corria = bucle.activo;
-  if (!corria && !preparando) return;
+  if (enPausa) return;
+  if (pantalla() === 'inicio') {
+    bucle.detener();
+    return;
+  }
+  if (pantalla() !== 'escena' || modo === 'edicion') return;
+  if (!bucle.activo && !preparando) return;
   enPausa = true;
   bucle.detener();
+  controles.soltarTodo();
+  sonido.pausar(true);
   prueba?.interrumpir();
   mostrarPausa();
 }
@@ -276,8 +419,21 @@ function mostrarPausa(): void {
     abrirDialogo('Recuperando los gráficos', 'iOS liberó la memoria gráfica. Tu avance está guardado.', [{ texto: 'Salir', accion: salir }]);
     return;
   }
-  const detalle = prueba instanceof Barrido ? 'El caso en curso se repetirá al continuar.' : 'La escena está detenida.';
-  abrirDialogo('En pausa', detalle, [
+  if (modo === 'carrera') {
+    const m = sesion.cronometro.mejor;
+    abrirDialogo('En pausa', m ? `Tu mejor vuelta: ${formatearTiempo(m.tiempo)}` : 'Aún no tienes una vuelta válida.', [
+      { texto: 'Continuar', principal: true, accion: reanudar },
+      { texto: 'Reiniciar', accion: correr },
+      { texto: panel.hidden ? 'Ver panel' : 'Ocultar panel', accion: () => {
+        panel.hidden = !panel.hidden;
+        hastaPanel = 0;
+        reanudar();
+      } },
+      { texto: 'Salir', accion: salir },
+    ]);
+    return;
+  }
+  abrirDialogo('En pausa', prueba instanceof Barrido ? 'El caso en curso se repetirá al continuar.' : 'La escena está detenida.', [
     { texto: 'Continuar', principal: true, accion: reanudar },
     { texto: 'Salir', accion: salir },
   ]);
@@ -290,10 +446,12 @@ function reanudar(): void {
     return;
   }
   enPausa = false;
+  if (modo === 'carrera') {
+    sonido.reanudar();
+    sonido.pausar(false);
+  }
   void pedirPantallaEncendida();
-  paso.reiniciar();
-  resolucion?.descartarVentana();
-  ventana.vaciar();
+  reiniciarMedicion();
   bucle.iniciar();
 }
 
@@ -305,67 +463,156 @@ function alPerderContexto(): void {
 function alRecuperarContexto(): void {
   visor?.ajustar();
   if (enPausa) mostrarPausa();
+  else if (pantalla() === 'inicio') volverAlInicio();
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') pausar();
-  else if (pantalla() === 'inicio') actualizaciones?.buscar();
+  else if (pantalla() === 'inicio') {
+    actualizaciones?.buscar();
+    volverAlInicio();
+  }
 });
 window.addEventListener('pagehide', pausar);
 vertical.addEventListener('change', () => {
   if (vertical.matches) pausar();
+  else if (pantalla() === 'inicio') volverAlInicio();
 });
 new ResizeObserver(() => {
   if (pantalla() === 'tactil') tactil.ubicarZonas();
-  if (!visor || visor.contextoPerdido || pantalla() !== 'escena') return;
+  if (!visor || visor.contextoPerdido) return;
   visor.ajustar();
   // Cambiar el tamaño borra el lienzo: en pausa hay que redibujar a mano.
-  if (!bucle.activo) visor.dibujar(paso.alfa, 0);
+  if (!bucle.activo && (pantalla() === 'escena' || pantalla() === 'inicio')) visor.dibujar(paso.alfa, 0);
 }).observe(document.body);
 
-// --- Inicio ---
+// --- Interfaz ---
 
 function estaInstalada(): boolean {
   return matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && navigator.standalone === true);
 }
 
+function pintarInicio(): void {
+  const c = sesion.circuito;
+  elemento('circuito').textContent = `${c.pais}, ${c.nombre}`;
+  elemento('circuito-datos').textContent = `${numero(sesion.pista.longitud / 1000, 2)} km a ${entero(c.altitud)} m de altura`;
+  const r = partida.records[c.id];
+  elemento('record').textContent = r ? `Récord: ${formatearTiempo(r.tiempo)}` : '';
+}
+
 const tactil = new PantallaTactil(elemento('tactil'), (resultado) => {
   registro.tactil = resultado;
   guardarRegistro(registro);
-  irA('inicio');
+  irA('tecnica');
 });
 
-function alPulsar(id: string, accion: () => void): void {
-  elemento(id).addEventListener('click', accion);
+function abrirAjustes(): void {
+  pintarAjustes(elemento('ajustes-cuerpo'), partida, {
+    cambio: () => {
+      aplicarPartida();
+      guardarPartida(partida);
+    },
+    inclinacion: () => controles.pedirInclinacion(),
+    calibrar: () => controles.calibrar(),
+    mover: editarControles,
+    exportar: () => void compartirArchivo('curva-brava-partida.json', JSON.stringify(partida)),
+    importar: (texto) => {
+      let valido = false;
+      try {
+        valido = (JSON.parse(texto) as { esquema?: unknown } | null)?.esquema === ESQUEMA_PARTIDA;
+      } catch {
+        // Texto ilegible: se informa al usuario.
+      }
+      if (!valido) return false;
+      Object.assign(partida, interpretarPartida(texto));
+      guardarPartida(partida);
+      aplicarPartida();
+      setTimeout(abrirAjustes, 900);
+      return true;
+    },
+  });
+  abrirLista('ajustes');
 }
 
-alPulsar('b-barrido', () => void abrirEscena('barrido'));
-alPulsar('b-resistencia', () => void abrirEscena('resistencia'));
-alPulsar('b-escena', () => void abrirEscena('libre'));
+/** Los controles se arrastran sobre la pista detenida. */
+function editarControles(): void {
+  fijarModo('edicion');
+  document.body.dataset.toque = '1';
+  irA('escena');
+  elemento('edicion').hidden = false;
+  elemento('avance').hidden = true;
+  visor?.dibujar(1, 0);
+}
+
+let arrastre: { id: number; nombre: string; x: number; y: number; x0: number; y0: number } | undefined;
+elemento('controles').addEventListener('pointerdown', (e) => {
+  const nombre = (e.target as Element).closest<HTMLElement>('[data-control]')?.dataset.control;
+  if (modo !== 'edicion' || !nombre || !(CONTROLES_MOVIBLES as readonly string[]).includes(nombre)) return;
+  const p = partida.posiciones[nombre] ?? { x: 0, y: 0 };
+  arrastre = { id: e.pointerId, nombre, x: e.clientX, y: e.clientY, x0: p.x, y0: p.y };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!arrastre || e.pointerId !== arrastre.id) return;
+  partida.posiciones[arrastre.nombre] = { x: Math.round(arrastre.x0 + e.clientX - arrastre.x), y: Math.round(arrastre.y0 + e.clientY - arrastre.y) };
+  controles.aplicarAjustes();
+});
+for (const t of ['pointerup', 'pointercancel'] as const) {
+  window.addEventListener(t, () => {
+    if (arrastre) guardarPartida(partida);
+    arrastre = undefined;
+  });
+}
+
+const alPulsar = (id: string, accion: () => void) => elemento(id).addEventListener('click', accion);
+alPulsar('b-correr', correr);
+alPulsar('b-ajustes', abrirAjustes);
+alPulsar('b-ajustes-volver', volverAlInicio);
+alPulsar('b-tecnica', () => abrirLista('tecnica'));
+alPulsar('b-tecnica-volver', volverAlInicio);
+alPulsar('b-barrido', () => void medir('barrido'));
+alPulsar('b-resistencia', () => void medir('resistencia'));
 alPulsar('b-tactil', () => {
   irA('tactil');
   tactil.abrir();
 });
 alPulsar('b-resultados', abrirResultados);
-alPulsar('b-volver', () => irA('inicio'));
-alPulsar('b-salir', () => {
-  if (!preparando) salir();
-});
+alPulsar('b-volver', () => irA('tecnica'));
 alPulsar('b-compartir', () => void compartirRegistro(registro));
 alPulsar('b-actualizar', () => actualizaciones?.aplicar());
-alPulsar('b-panel', () => {
-  panel.hidden = !panel.hidden;
-  elemento('b-panel').setAttribute('aria-pressed', String(!panel.hidden));
-  hastaPanel = 0;
+alPulsar('b-pausa', () => {
+  if (!preparando) pausar();
 });
+alPulsar('b-restaurar', () => {
+  partida.posiciones = {};
+  controles.aplicarAjustes();
+  guardarPartida(partida);
+});
+alPulsar('b-listo', () => {
+  elemento('edicion').hidden = true;
+  fijarModo('exhibicion');
+  abrirAjustes();
+});
+const cambiarCamara = () => {
+  if (!visor || modo !== 'carrera') return;
+  const c = visor.escena.control;
+  c.modo = c.modo === 'persecucion' ? 'capo' : 'persecucion';
+  c.saltar();
+};
+alPulsar('b-camara', cambiarCamara);
+controles.alCambiarCamara = cambiarCamara;
+controles.alPausar = pausar;
+controles.alReubicar = () => sesion.reubicar();
+
+// Los controles táctiles aparecen con el primer dedo; con teclado o mando solo estorban.
+if (matchMedia('(pointer: coarse)').matches) document.body.dataset.toque = '1';
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') document.body.dataset.toque = '1';
+}, true);
 
 // En iPhone la API Fullscreen no existe para elementos comunes; en PC sí.
 if (typeof document.documentElement.requestFullscreen === 'function' && !estaInstalada()) {
-  const boton = elemento('b-completa');
-  boton.hidden = false;
-  boton.addEventListener('click', () => {
-    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
-  });
+  elemento('b-completa').hidden = false;
+  alPulsar('b-completa', () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
 }
 
 elemento('est-version').textContent = `${__VERSION__} (${__COMMIT__})`;
@@ -388,8 +635,52 @@ registrarServiceWorker(
   .then((a) => (actualizaciones = a))
   .catch(() => (textoOffline.textContent = 'No se pudo preparar'));
 
+// --- Carga ---
+
+async function arrancar(): Promise<void> {
+  const [{ Visor }, { cargarRecursos }, { COLORES }] = await Promise.all([import('./render/visor'), import('./render/recursos'), import('./render/auto')]);
+  const recursos = await cargarRecursos((f) => (elemento('carga-barra').style.transform = `scaleX(${f * 0.9})`));
+  elemento('carga-texto').textContent = 'Armando la pista';
+  await esperarCuadros(2);
+  visor = new Visor(lienzo, sesion, recursos, alPerderContexto, alRecuperarContexto);
+  registro.dispositivo = {
+    agente: navigator.userAgent,
+    pantalla: `${screen.width} x ${screen.height}, vista ${innerWidth} x ${innerHeight}`,
+    densidadPantalla: devicePixelRatio,
+    instalada: estaInstalada(),
+    gpu: visor.descripcionGpu(),
+    texturaMaxima: visor.renderer.capabilities.maxTextureSize,
+  };
+  elemento('colores').replaceChildren(
+    ...COLORES.map((c, i) => {
+      const b = crear('button');
+      b.style.setProperty('--c', `#${c.hex.toString(16).padStart(6, '0')}`);
+      b.setAttribute('aria-label', c.nombre);
+      b.setAttribute('aria-pressed', String(i === partida.color));
+      b.addEventListener('click', () => {
+        partida.color = i;
+        guardarPartida(partida);
+        aplicarPartida();
+        [...elemento('colores').children].forEach((x, k) => x.setAttribute('aria-pressed', String(k === i)));
+      });
+      return b;
+    }),
+  );
+  // Compila los materiales antes de mostrar nada, para no trabarse en la primera curva.
+  visor.aplicar({ ...CONFIG_BASE, autos: 1 });
+  await visor.precompilar();
+  exhibir();
+  visor.dibujar(1, 0);
+  elemento('carga').remove();
+}
+
+pintarInicio();
+arrancar().catch((error: unknown) => {
+  elemento('carga-texto').textContent = `No se pudo cargar el juego: ${error instanceof Error ? error.message : String(error)}. Recarga la página.`;
+});
+
 if (MODO_PRUEBA) {
   Object.assign(globalThis, {
-    __curvaBrava: { visor: () => visor, registro, activo: () => bucle.activo, enPausa: () => enPausa },
+    __curvaBrava: { visor: () => visor, sesion, registro, partida, controles, activo: () => bucle.activo, enPausa: () => enPausa, modo: () => modo, pausar },
   });
 }
