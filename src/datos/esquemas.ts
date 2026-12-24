@@ -17,7 +17,9 @@ export interface DatosAuto {
   suspension: { rigidez: [number, number]; amortiguacion: [number, number]; barra: [number, number]; recorrido: number; reposo: number };
   neumatico: { agarre: [number, number]; sensibilidadCarga: number; deslizamientoPico: number; derivaPico: number; forma: number; rodadura: number };
   aero: { cda: number; cla: [number, number] };
-  motor: { curva: [number, number][]; ralenti: number; corte: number; inercia: number; frenoMotor: number; eficiencia: number; salida: number };
+  motor: { curva: [number, number][]; ralenti: number; corte: number; inercia: number; frenoMotor: number; eficiencia: number; salida: number;
+    /** Energía útil del depósito de carrera, en MJ. */
+    tanque: number };
   caja: { marchas: number[]; reversa: number; final: number; tiempoCambio: number; subir: number; bajar: number };
   diferencial: { precarga: number; bloqueo: number };
   frenos: { parMaximo: number; repartoDelantero: number; mano: number };
@@ -37,6 +39,8 @@ export interface DatosCircuito {
   puntos: [number, number, number][];
   /** Fin del primer y segundo sector, como fracción de la vuelta. */
   sectores: [number, number];
+  /** Carril de recarga a la derecha de la pista: inicio, fin y ancho, en metros. */
+  recarga: { desde: number; hasta: number; ancho: number };
 }
 
 type Regla = 'texto' | ['numero', number, number] | ['lista', Regla, number, number] | { [clave: string]: Regla };
@@ -50,7 +54,7 @@ const AUTO: Regla = {
   suspension: { rigidez: par(5e3, 3e5), amortiguacion: par(500, 3e4), barra: par(0, 1e5), recorrido: entre(0.05, 0.4), reposo: entre(0.02, 0.2) },
   neumatico: { agarre: par(0.5, 2.5), sensibilidadCarga: entre(0, 0.5), deslizamientoPico: entre(0.03, 0.3), derivaPico: entre(0.04, 0.4), forma: entre(1.05, 1.9), rodadura: entre(0, 0.05) },
   aero: { cda: entre(0.2, 2), cla: par(-0.5, 3) },
-  motor: { curva: ['lista', par(0, 20000), 3, 30], ralenti: entre(400, 2000), corte: entre(3000, 15000), inercia: entre(0.02, 1), frenoMotor: entre(0, 300), eficiencia: entre(0.5, 1), salida: entre(1000, 8000) },
+  motor: { curva: ['lista', par(0, 20000), 3, 30], ralenti: entre(400, 2000), corte: entre(3000, 15000), inercia: entre(0.02, 1), frenoMotor: entre(0, 300), eficiencia: entre(0.5, 1), salida: entre(1000, 8000), tanque: entre(1, 2000) },
   caja: { marchas: ['lista', entre(0.3, 6), 1, 10], reversa: entre(1, 6), final: entre(1, 8), tiempoCambio: entre(0, 1), subir: entre(2000, 15000), bajar: entre(1000, 12000) },
   diferencial: { precarga: entre(0, 1000), bloqueo: entre(0, 1) },
   frenos: { parMaximo: entre(500, 20000), repartoDelantero: entre(0.3, 0.9), mano: entre(0, 10000) },
@@ -61,6 +65,7 @@ const AUTO: Regla = {
 const CIRCUITO: Regla = {
   id: 'texto', nombre: 'texto', pais: 'texto', altitud: entre(-100, 6000), temperatura: entre(-40, 60), ancho: entre(6, 25), peralteMaximo: entre(0, 0.5),
   puntos: ['lista', ['lista', entre(-5000, 5000), 3, 3], 6, 200], sectores: par(0.05, 0.95),
+  recarga: { desde: entre(0, 5000), hasta: entre(0, 5000), ancho: entre(4, 12) },
 };
 
 function comprobar(dato: unknown, regla: Regla, ruta: string): void {

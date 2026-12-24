@@ -39,6 +39,9 @@ function suavizar(datos: Float64Array, radio: number, veces: number): void {
 }
 
 export const ANCHO_PIANO = 1.1;
+/** Franja entre la pista y el carril de recarga. */
+export const SEPARADOR = 0.9;
+const TRANSICION = 42;
 
 /** Bacheo leve y continuo; en tierra es más fuerte. */
 function rugosidad(x: number, z: number): number {
@@ -71,6 +74,8 @@ export class Pista implements Superficie {
   readonly pianoIzq: Float64Array;
   readonly pianoDer: Float64Array;
   readonly medio: number;
+  /** Apertura del carril de recarga, de 0 a 1. */
+  readonly carril: Float64Array;
 
   constructor(readonly datos: DatosCircuito) {
     const p = datos.puntos;
@@ -152,11 +157,32 @@ export class Pista implements Superficie {
       this.pianoIzq[i] = curva;
       this.pianoDer[i] = curva;
     }
+    this.carril = crear();
+    const { desde, hasta } = datos.recarga;
+    for (let i = 0; i < n; i++) {
+      const s = i * this.ds;
+      const t = Math.min(1, Math.max(0, Math.min(s - desde, hasta - s) / TRANSICION));
+      this.carril[i] = t * t * (3 - 2 * t);
+    }
     suavizar(this.peralte, 9, 2);
     suavizar(this.muroIzq, 14, 3);
     suavizar(this.muroDer, 14, 3);
+    for (let i = 0; i < n; i++) if (this.carril[i] > 0) this.muroDer[i] = Math.max(this.muroDer[i], this.medio + (SEPARADOR + datos.recarga.ancho) * this.carril[i] + 1.1);
     suavizar(this.pianoIzq, 4, 2);
     suavizar(this.pianoDer, 4, 2);
+  }
+
+  /** Centro del carril de recarga; `fondo` va de 0 (junto a la pista) a 1 (junto al muro). */
+  lateralRecarga(fondo: number): number {
+    return -(this.medio + SEPARADOR + 1.25 + (this.datos.recarga.ancho - 2.5) * fondo);
+  }
+
+  /** Distancia con signo de `a` hasta `b` por el camino más corto. */
+  separacion(a: number, b: number): number {
+    let d = (b - a) % this.longitud;
+    if (d > this.longitud / 2) d -= this.longitud;
+    else if (d < -this.longitud / 2) d += this.longitud;
+    return d;
   }
 
   /** Lleva `s` al rango de una vuelta. */
@@ -240,7 +266,9 @@ export class Pista implements Superficie {
     const izquierda = lateral >= 0;
     const fuera = Math.abs(lateral) - this.medio;
     let relieve = rugosidad(x, z) * 0.0012;
-    if (fuera <= 0) c.suelo = Suelo.Asfalto;
+    const carril = izquierda ? 0 : mezcla(this.carril);
+    c.recarga = carril > 0.97 && fuera > SEPARADOR && fuera < SEPARADOR + this.datos.recarga.ancho;
+    if (fuera <= 0 || fuera < (SEPARADOR + this.datos.recarga.ancho) * carril) c.suelo = Suelo.Asfalto;
     else if (fuera < ANCHO_PIANO && mezcla(izquierda ? this.pianoIzq : this.pianoDer) > 0.35) {
       c.suelo = Suelo.Piano;
       relieve = 0.018 + Math.sin(c.s * 6.6) * 0.008;

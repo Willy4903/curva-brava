@@ -30,15 +30,15 @@ describe('Sesión', () => {
     expect(s.jugador.vehiculo.m[4]).toBeGreaterThan(0.95);
   });
 
-  it('seis autos con física completa caben en el presupuesto de 3 ms por cuadro', () => {
+  it('diez autos con física, choques e IA caben en el presupuesto de 3 ms por cuadro', () => {
     const s = nueva();
-    s.activos = 6;
+    s.preparar('carrera', 'pro', 3);
     for (let i = 0; i < 600; i++) s.paso();
     const inicio = performance.now();
     const cuadros = 600;
     for (let i = 0; i < cuadros * 2; i++) s.paso();
     const ms = (performance.now() - inicio) / cuadros;
-    console.log(`Física de 6 autos: ${ms.toFixed(3)} ms por cuadro en este equipo`);
+    console.log(`Física e IA de 10 autos: ${ms.toFixed(3)} ms por cuadro en este equipo`);
     expect(ms).toBeLessThan(3);
   });
 });
@@ -53,10 +53,11 @@ describe('Modelo del auto', () => {
     };
     const total = (v: string) =>
       json.meshes.filter((m) => m.name.startsWith(`${v}-`)).reduce((n, m) => n + (json.accessors[m.primitives[0].indices].count / 3) * (/rueda|pinza/.test(m.name) ? 4 : 1), 0);
-    console.log('Triángulos:', Object.fromEntries(['alto', 'medio', 'bajo'].map((v) => [v, total(v)])));
+    console.log('Triángulos:', Object.fromEntries(['alto', 'medio', 'bajo', 'lejos'].map((v) => [v, total(v)])));
     expect(total('alto')).toBeLessThanOrEqual(150_000);
     expect(total('medio')).toBeLessThanOrEqual(50_000);
     expect(total('medio')).toBeGreaterThan(40_000);
     expect(total('bajo')).toBeLessThanOrEqual(15_000);
+    expect(total('lejos')).toBeLessThanOrEqual(4_000);
   });
 });

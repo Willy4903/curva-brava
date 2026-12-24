@@ -22,10 +22,12 @@ export interface Contacto {
   muro: number;
   mx: number;
   mz: number;
+  /** Verdadero dentro del carril de recarga. */
+  recarga: boolean;
 }
 
 export function crearContacto(): Contacto {
-  return { altura: 0, nx: 0, ny: 1, nz: 0, suelo: Suelo.Asfalto, s: 0, lateral: 0, muro: -1, mx: 0, mz: 0 };
+  return { altura: 0, nx: 0, ny: 1, nz: 0, suelo: Suelo.Asfalto, s: 0, lateral: 0, muro: -1, mx: 0, mz: 0, recarga: false };
 }
 
 export interface Superficie {
@@ -52,5 +54,6 @@ export class Plano implements Superficie {
     c.muro = -1;
     c.mx = 0;
     c.mz = 0;
+    c.recarga = false;
   }
 }

@@ -1,9 +1,8 @@
-import type { Pista } from '../circuito/pista';
-import type { Mandos, Vehiculo } from '../fisica/vehiculo';
+import type { Pista } from '../../src/circuito/pista';
+import type { Mandos, Vehiculo } from '../../src/fisica/vehiculo';
 
 /**
- * Sigue el eje de la pista y respeta un perfil de velocidad. Mueve el auto en el menú y en la prueba de
- * rendimiento, y da la referencia de la línea de trazada. No es todavía la IA de los rivales.
+ * Conductor mínimo para las pruebas de física: sigue el eje y respeta un perfil de velocidad.
  */
 export class PilotoAutomatico {
   /** Velocidad ideal por muestra de la pista, en m/s. */

@@ -8,7 +8,7 @@ import datosPeru from '../../src/datos/peru.json';
 import { densidadAire } from '../../src/fisica/atmosfera';
 import { crearContacto, Suelo } from '../../src/fisica/superficie';
 import { AYUDAS_COMPLETAS, crearMandos, SIN_AYUDAS, Vehiculo } from '../../src/fisica/vehiculo';
-import { PilotoAutomatico } from '../../src/ia/piloto-automatico';
+import { PilotoAutomatico } from './piloto-simple';
 import { crearAleatorio } from '../../src/nucleo/aleatorio';
 
 

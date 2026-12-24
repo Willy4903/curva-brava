@@ -86,6 +86,11 @@ export class Vehiculo {
   /** Presión del refuerzo de turbo, de 0 a 1, y energía disponible. */
   presion = 0;
   energia = 1;
+  /** Combustible de 0 a 1. Sin `consume`, no se gasta. */
+  combustible = 1;
+  consume = false;
+  /** Reducción del arrastre por ir detrás de otro auto, de 0 a 1. */
+  rebufo = 0;
   velocidad = 0;
   /** Aceleraciones locales en g: lateral positiva a la izquierda y longitudinal positiva al acelerar. */
   gLateral = 0;
@@ -320,7 +325,7 @@ export class Vehiculo {
     // Aire: densidad según altitud. El arrastre actúa en el centro y la carga en cada eje.
     const rapidez = Math.hypot(vel[0], vel[1], vel[2]);
     const presionDinamica = 0.5 * this.densidad * rapidez;
-    const arrastre = presionDinamica * d.aero.cda;
+    const arrastre = presionDinamica * d.aero.cda * (1 - 0.32 * this.rebufo);
     fuerza[0] = -arrastre * vel[0];
     fuerza[1] = -arrastre * vel[1] - d.masa * GRAVEDAD;
     fuerza[2] = -arrastre * vel[2];
@@ -545,6 +550,12 @@ export class Vehiculo {
 
     let par = this.parMotor(this.rpm) * aire * (1 + d.turbo.refuerzo * this.presion * acotar((this.rpm - 1800) / 1500, 0, 1));
     par *= entrega;
+    if (this.consume) {
+      const potencia = par * Math.max(0, this.rpm) * 0.10472;
+      this.combustible = Math.max(0, this.combustible - ((potencia * (1 + 0.55 * this.presion) + 9000) * dt) / (d.motor.tanque * 1e6));
+      // Reserva: sin combustible solo queda empuje para llegar despacio a la recarga.
+      if (this.combustible === 0) par *= eje * d.radioRueda < 12.5 ? 0.45 : 0;
+    }
     // Corte de inyección suave en el límite.
     par *= acotar((motor.corte + 120 - this.rpm) / 120, 0, 1);
     if (this.embragado) par -= motor.frenoMotor * (1 - entrega) * (this.rpm / motor.corte);

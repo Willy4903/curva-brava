@@ -28,6 +28,11 @@ export class Cronometro {
   private progreso = 0;
   private maximo = 0;
 
+  /** Metros netos desde la primera vez que cruzó la meta; negativo antes de la largada. */
+  get distancia(): number {
+    return this.vueltas * this.longitud + this.progreso;
+  }
+
   constructor(
     private readonly longitud: number,
     private readonly sectores: readonly [number, number],
