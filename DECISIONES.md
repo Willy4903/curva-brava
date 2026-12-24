@@ -28,3 +28,10 @@
 | 2 | La dificultad cambia ritmo, errores y decisión de los rivales | Todos usan el mismo auto; nadie recibe potencia, agarre ni combustible extra | Rivales con ventajas ocultas |
 | 2 | Rivales instanciados con un material único por vértice | Nueve autos cuestan seis draw calls en total | Una malla por pieza y por auto |
 | 2 | Diferencias medidas con marcas de paso cada 20 m | Son segundos reales, no una estimación por velocidad | Distancia dividida entre velocidad |
+| 3 | Un ambiente por pista en `datos/ambientes.ts`, compartido por el juego y los generadores | Una sola fuente para sol, bruma, noche y lluvia | Valores repetidos en cada archivo |
+| 3 | Agarre por clima en los datos del circuito | La lluvia de Brasil cambia el manejo de todos por igual, no solo la imagen | Efecto solo visual |
+| 3 | Faros y farolas calculados en el material, sin luces de Three.js | Cada luz real multiplicaría el costo de todos los materiales | Focos con sombra |
+| 3 | Los rivales usan el mismo modelo que el jugador | Con autos distintos, unos correrían con ventaja | Parrilla mixta |
+| 3 | Los tres autos comparten ejes, vía y ruedas; la carrocería se deforma con funciones | Tres siluetas distintas sin triplicar el generador | Tres modelos independientes |
+| 3 | Todo desbloqueado desde el inicio | El jugador pidió variedad, no metas para obtenerla | Desbloquear con victorias |
+| 3 | Al cambiar de pista se libera todo salvo el auto y las texturas comunes | Evita que iOS cierre el juego por memoria | Conservar las seis pistas cargadas |

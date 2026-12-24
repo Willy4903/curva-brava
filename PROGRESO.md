@@ -2,33 +2,33 @@
 
 Publicado en https://willy4903.github.io/curva-brava/
 
-## Fase actual: entrega 2, carrera con rivales
+## Fase actual: entrega 3, pistas del mundo, autos y campeonato
 
 El plan original de siete fases se reagrupó en tres entregas a pedido del usuario:
 
 1. Deportivo realista, conducción, turbo, sonido, tiempos y pista de Perú. Publicada.
-2. Diez autos, cinco vueltas, combustible con recarga, mapa con todos los autos, resultados y tres dificultades. En revisión.
-3. Brasil, Italia, Islandia, Japón y Namibia; dos autos más, garaje y campeonato. Pendiente.
+2. Diez autos, cinco vueltas, combustible con recarga, mapa, resultados y tres dificultades. Aprobada.
+3. Brasil, Italia, Islandia, Japón y Namibia; Quebracho V8 e Illapa R; garaje, campeonato y ayuda. En revisión.
 
-Pendiente de las entregas 1 y 2:
-- Carreras manejadas por el usuario en su iPhone y su aprobación del manejo y de la dificultad.
-- Mediciones en el iPhone 14 Pro para fijar los presupuestos.
+Pendiente:
+- Mediciones en el iPhone 14 Pro (fps, calor, sonido, inclinación) para confirmar los presupuestos.
+- Prueba en un Android real.
 
 ## Último resultado medido
 
 | Dato | Meta | Medido | Dónde |
 |---|---|---|---|
-| 0 a 100 km/h | 5,3 s ± 10 % | 4,87 s | Node |
-| Velocidad máxima | 265 km/h ± 10 % | 262 km/h | Node |
-| Frenado 100 a 0 km/h | 35 m ± 10 % | 33,3 m | Node |
-| Aceleración lateral | 1,05 g ± 10 % | 1,07 g | Node |
-| Física e IA de 10 autos por cuadro | 3 ms | 0,61 ms | Node, no es un iPhone |
-| Draw calls, máximo en la vuelta | 150 | 147 | WebKit, 10 autos |
-| Triángulos, máximo en la vuelta | 300 000 | 278 748 | WebKit, 10 autos |
-| Mejor vuelta de rivales | separadas | 1:58,3 novato; 1:42,6 pro; 1:37,0 leyenda | Node |
+| Brava S: 0 a 100, máxima, frenado, lateral | 5,3 s; 265 km/h; 35 m; 1,05 g (± 10 %) | 4,87 s; 262 km/h; 33,3 m; 1,07 g | Node |
+| Quebracho V8 | propio | 4,62 s; 287 km/h; 35,3 m; 1,02 g | Node |
+| Illapa R | propio | 3,37 s; 284 km/h; 29,3 m; 1,26 g | Node |
+| Draw calls, peor pista (Japón) | 150 | 147 | WebKit, 10 autos |
+| Triángulos, peor pista (Islandia) | 300 000 | 282 120 | WebKit, 10 autos |
+| Texturas tras recorrer las seis pistas dos veces | sin crecer | 19 y 19 | WebKit |
+| Tamaño total | 15 MB | 13 MB | dist |
 | Fps, p95 y CPU | ver CLAUDE.md | sin medir | iPhone 14 Pro |
 
 ## Deudas conocidas
 
-- El auto se acerca al límite rápido de la tolerancia en 0 a 100 km/h.
-- En Leyenda hay pocos cambios de puesto entre rivales; conviene revisarlo cuando el usuario la pruebe.
+- El Brava S se acerca al límite rápido de la tolerancia en 0 a 100 km/h.
+- Los árboles son tarjetas cruzadas: muy cerca se nota que son planos.
+- Los faros iluminan pista, muros y terreno, pero no a los otros autos.

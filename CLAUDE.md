@@ -18,8 +18,8 @@ Estado y pendientes: PROGRESO.md. Motivo de cada elección: DECISIONES.md. Recur
 | `npm run lint` / `npm test` | ESLint / Vitest en Node |
 | `npm run e2e` | Playwright con WebKit a 852 x 393. Requiere `build` previo |
 | `npm run verificar` | Todo lo anterior |
-| `npm run auto` | Regenera `public/modelos/deportivo.glb` desde `herramientas/auto` (cerca de 1 min) |
-| `npm run mundo` | Regenera texturas, terreno y panorama de Perú desde `herramientas/mundo` |
+| `npm run auto` | Regenera los tres autos de `public/modelos` desde `herramientas/auto` (unos 3 min) |
+| `npm run mundo` | Regenera las seis pistas (varios min). Una sola: `node herramientas/mundo/todo.mjs japon [terreno]` |
 | `npm run iconos` | Regenera los PNG desde `herramientas/icono.svg` |
 
 `npx playwright install --with-deps webkit` una vez por equipo. Con `URL_PUBLICADA=https://...` las pruebas
@@ -54,8 +54,8 @@ corren contra el sitio publicado. Las capturas quedan en `capturas/` (ignorada p
 - El service worker nunca se activa solo. La versión nueva se acepta desde la pantalla de inicio.
 - Rutas relativas siempre: el sitio vive en una subcarpeta.
 - Versiones exactas en `package.json`. No subir TypeScript a 7 hasta que typescript-eslint lo admita.
-- La luz del relieve está precalculada: `SOL` en `render/materiales.ts` debe coincidir con `herramientas/mundo/panorama.js`.
-- Si cambian los puntos o la zona de recarga de `datos/peru.json`, hay que correr `npm run mundo`.
+- La luz del relieve está precalculada: si cambian `sol`, `noche` o `farol` en `datos/ambientes.ts`, hay que regenerar esa pista.
+- Si cambian los puntos o la zona de recarga de un circuito, hay que regenerar su terreno.
 - Lienzos 2D pequeños con `willReadFrequently`: por GPU cerraban WebKit en las pruebas.
 - `assets-src/` nunca se sube. Modelos solo con licencia CC0, CC BY o propia.
 - Nunca debilitar, omitir ni borrar una prueba para que pase.
