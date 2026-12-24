@@ -103,7 +103,7 @@ const ventana = (z, v) => Math.min((v - 0.2) * 6, (0.475 - v) * 6, (0.83 - z - v
 
 export function construir({ detalle = 1, sencillo = false, modelo = 'deportivo' } = {}) {
   simple = sencillo; M = MODELOS[modelo]; let enCabina = false, rigida = false; const deCabina = new Set(), rigidas = new Set();
-  const N = (n) => Math.max(3, Math.round(n * detalle)), P = { pintura: [], negro: [], mate: [], vidrio: [], lente: [], luz: [], piloto: [], cromo: [], interior: [], rejilla: [] }, dos = (m, g) => { if (simple) { g.computeBoundingSphere(); if (g.boundingSphere.radius < 0.12 || g.userData.costura) return; } const e = espejo(g); if (enCabina) deCabina.add(g).add(e); if (rigida) rigidas.add(g).add(e); P[m].push(g, e); };
+  const N = (n) => Math.max(3, Math.round(n * detalle)), P = { pintura: [], negro: [], mate: [], vidrio: [], lente: [], luz: [], piloto: [], cromo: [], interior: [], rejilla: [] }, dos = (m, g) => { if (simple) { g.computeBoundingSphere(); if ((g.boundingSphere.radius < 0.12 && m !== 'piloto') || g.userData.costura) return; } const e = espejo(g); if (enCabina) deCabina.add(g).add(e); if (rigida) rigidas.add(g).add(e); P[m].push(g, e); };
   const terminar = () => { if (modelo !== 'deportivo') for (const l of Object.values(P)) for (const g of l) if (!rigidas.has(g)) deformar(g, deCabina.has(g) ? M.cabina : M.cuerpo); return P; };
 
   // Carrocería principal, con huecos para ruedas, faros y tomas.
@@ -123,11 +123,12 @@ export function construir({ detalle = 1, sencillo = false, modelo = 'deportivo' 
     for (const [x, r] of [[0.46, 0.066], [0.31, 0.052]]) { dos('luz', new THREE.SphereGeometry(r * 0.8, 18, 12).scale(1, 1, 0.45).translate(x, 0.4, zf(x) + 0.012)); dos('cromo', new THREE.TorusGeometry(r, 0.009, 8, 26).translate(x, 0.4, zf(x) + 0.026)); dos('lente', new THREE.SphereGeometry(r, 18, 10).scale(1, 1, 0.4).translate(x, 0.4, zf(x) + 0.03)); }
     dos('cromo', caja(0.66, 0.05, 0.05, 0.33, 0.255, zf(0.33) + 0.012, 0.02)); dos('negro', caja(0.2, 0.075, 0.62, 0.14, 0.742, 1.12, 0.03, [0.13, 0, 0])); dos('mate', caja(0.15, 0.04, 0.02, 0.14, 0.722, 1.432, 0.008));
   } else for (let i = 0; i < (fino ? 3 : 5); i++) dos('negro', superficie((u, v) => { const x = u * (fino ? 0.55 : 0.46), p = 0.235 + i * 0.032; return [x, p + (v - 0.5) * 0.009, 2.2 - 0.46 * (x / 0.9) ** 2 + 0.028 * (1 - (x / 0.62) ** 2)]; }, 14, 1, { invertir: true }));
-  const barra = (x) => 0.021 - Math.abs(((x - 0.34) % 0.088) - 0.044) + (x < 0.34 || x > 0.692 ? -1 : 0);
   const banda = (t, v, x, y) => M.cola === 'barras' ? Math.min((0.062 - Math.abs(y - 0.7)) * 20, (0.71 - x) * 5) : Math.min((0.034 - Math.abs(y - 0.72 - x * 0.02)) * 20, (0.7 - x) * 5), placa = (t, v, x, y) => Math.min((0.11 - Math.abs(y - 0.545)) * 10, (0.3 + (y - 0.545) * 0.3 - x) * 5);
   dos('pintura', superficie(cola, N(34), N(56), { recorte: (t, v, x, y) => Math.min(-banda(t, v, x, y), -placa(t, v, x, y), (y - 0.43) * 10) }));
   dos('mate', superficie((t, v) => { const p = cola(t, v); return [p[0] * 0.985, p[1], p[2] + 0.045]; }, N(10), N(24)));
-  dos('piloto', superficie((t, v) => { const p = cola(t, v); return [p[0], p[1], p[2] + 0.02]; }, N(40), N(70), { recorte: (t, v, x, y) => M.cola === 'barras' ? Math.min((0.052 - Math.abs(y - 0.7)) * 40, barra(x) * 40) : M.cola === 'doble' ? Math.min((0.006 - Math.abs(Math.abs(y - 0.72 - x * 0.02) - 0.017)) * 60, (0.69 - x) * 5) : Math.min((0.011 - Math.abs(y - 0.72 - x * 0.02)) * 40, (0.685 - x) * 5) }));
+  // Las barras son piezas propias: recortadas de la superficie se verían dentadas en las versiones ligeras.
+  if (M.cola === 'barras') for (let i = 0; i < 4; i++) { const x = 0.385 + i * 0.086; dos('piloto', caja(0.042, 0.105, 0.03, x, 0.7, -2.2 - barrido(-2.2) * (x / 0.9) ** 2 + 0.002, 0.012, [0, 0.12, 0])); }
+  else dos('piloto', superficie((t, v) => { const p = cola(t, v); return [p[0], p[1], p[2] + 0.02]; }, N(40), N(70), { recorte: (t, v, x, y) => M.cola === 'doble' ? Math.min((0.006 - Math.abs(Math.abs(y - 0.72 - x * 0.02) - 0.017)) * 60, (0.69 - x) * 5) : Math.min((0.011 - Math.abs(y - 0.72 - x * 0.02)) * 40, (0.685 - x) * 5) }));
   dos('piloto', superficie((t, v) => { const p = cola(t, v); return [p[0], p[1], p[2] + 0.024]; }, N(40), N(70), { recorte: (t, v, x, y) => M.cola !== 'banda' ? -1 : Math.min((0.029 - Math.abs(y - 0.72 - x * 0.02)) * 40, (0.685 - x) * 5, (x - 0.42) * 5) }));
   dos('lente', superficie(cola, N(30), N(50), { recorte: (t, v, x, y) => banda(t, v, x, y) }));
 
