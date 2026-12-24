@@ -158,6 +158,8 @@ test('tablero, mapa y menú caben sin taparse en cinco tamaños de celular', asy
     }, selectores);
   await abrir(page);
   await ocultarApp(page, true);
+  // Letra 8 % más ancha que la del equipo: cada teléfono trae la suya y el tablero debe aguantarlo.
+  await page.addStyleTag({ content: '#tablero, #inicio { letter-spacing: 0.045em !important; }' });
   for (const [width, height] of tamanos) {
     await page.setViewportSize({ width, height });
     expect(await problemas(['#inicio header', '#inicio button']), `menú ${width} x ${height}`).toEqual([]);

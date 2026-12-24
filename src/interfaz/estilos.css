@@ -182,7 +182,14 @@ h2 { font-size: 22px; line-height: 1.15; }
   [data-control='turbo'] { bottom: calc(var(--inf) + 138px * var(--tam, 1)); }
   .aro { width: calc(132px * var(--tam, 1)); height: calc(132px * var(--tam, 1)); }
 }
-@media (max-width: 720px) { #cuadrante { width: 184px; } #cerca { width: 178px; } }
+@media (max-width: 720px) {
+  #cuadrante { width: 176px; }
+  #cerca { width: 172px; }
+  #t-puesto { font-size: 38px !important; }
+  #t-total { font-size: 15px; }
+  [data-tipo='carrera'] #tiempos { column-gap: 8px; padding: 5px 8px 7px; }
+  [data-tipo='carrera'] #tiempos > strong { font-size: 17px; }
+}
 body:not([data-toque]) #controles > :not([data-control='turbo']) { display: none; }
 body:not([data-toque]) #controles [data-control='turbo'] { bottom: calc(var(--inf) + 4px); }
 [data-modo='medicion'] :is(#tablero, #controles, #b-camara) { display: none; }
