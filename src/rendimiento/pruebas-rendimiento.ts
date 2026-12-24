@@ -21,8 +21,8 @@ export const CASOS_BARRIDO: readonly CasoBarrido[] = [
   { nombre: 'Vegetación x3', cambio: { vegetacion: 3 } },
   { nombre: '+100 objetos', cambio: { objetosExtra: 100 } },
   { nombre: '+300 objetos', cambio: { objetosExtra: 300 } },
-  { nombre: 'Sin CPU artificial', cambio: { cargaCpu: 0 } },
-  { nombre: 'CPU artificial 6 ms', cambio: { cargaCpu: 6 } },
+  { nombre: 'CPU artificial +3 ms', cambio: { cargaCpu: 3 } },
+  { nombre: 'CPU artificial +6 ms', cambio: { cargaCpu: 6 } },
   { nombre: 'Base repetida', cambio: {} },
 ];
 

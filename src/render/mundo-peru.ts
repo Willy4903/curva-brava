@@ -1,0 +1,598 @@
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  Group,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  Quaternion,
+  ShaderMaterial,
+  SphereGeometry,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+} from 'three';
+import { ANCHO_PIANO, type Pista } from '../circuito/pista';
+import { crearAleatorio } from '../nucleo/aleatorio';
+import { CAPA_SOMBRA } from './capas';
+import { colorear, unir } from './geometria';
+import { conLuzHorneada, materialTerreno } from './materiales';
+import { alturaTerreno, luzEn, type RecursosMundo } from './recursos';
+
+const METROS_ASFALTO = 23;
+export const VEGETACION_MAXIMA = 3;
+const ICHU_BASE = 2400;
+export const OBJETOS_MAXIMO = 300;
+
+type Punto = readonly [lateral: number, alto: number, u: number];
+
+/** Extruye un perfil transversal entre dos muestras. El perfil puede cambiar a lo largo de la pista. */
+function cinta(pista: Pista, desde: number, hasta: number, paso: number, perfil: (i: number) => readonly Punto[], metros: number): BufferGeometry {
+  const m = perfil(desde).length;
+  const filas = Math.ceil((hasta - desde) / paso) + 1;
+  const pos = new Float32Array(filas * m * 3);
+  const uv = new Float32Array(filas * m * 2);
+  const ind: number[] = [];
+  const repeticiones = Math.round(pista.longitud / metros);
+  for (let f = 0; f < filas; f++) {
+    const j = Math.min(hasta, desde + f * paso);
+    const i = j % pista.n;
+    const puntos = perfil(i);
+    for (let k = 0; k < m; k++) {
+      const [lateral, alto, u] = puntos[k];
+      const o = f * m + k;
+      pos[o * 3] = pista.x[i] + pista.tz[i] * lateral;
+      pos[o * 3 + 1] = pista.y[i] + pista.peralte[i] * lateral + alto;
+      pos[o * 3 + 2] = pista.z[i] - pista.tx[i] * lateral;
+      uv[o * 2] = u;
+      uv[o * 2 + 1] = (j / pista.n) * repeticiones;
+      if (f > 0 && k > 0) ind.push(o - m - 1, o - 1, o - m, o - m, o - 1, o);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setIndex(ind);
+  g.computeVertexNormals();
+  return g;
+}
+
+function rotulos(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext('2d')!;
+  // Franja superior: pórtico. Abajo: flechas de curva, distancias y banderola.
+  g.fillStyle = '#12161b';
+  g.fillRect(0, 0, 1024, 192);
+  g.fillStyle = '#e9532a';
+  g.fillRect(0, 160, 1024, 32);
+  g.fillStyle = '#f4efe6';
+  g.textBaseline = 'middle';
+  g.font = '900 104px "Arial Narrow", Arial, sans-serif';
+  g.fillText('CURVA BRAVA', 34, 84);
+  g.font = '700 40px Arial, sans-serif';
+  g.fillText('PERÚ', 770, 58);
+  g.fillText('3 500 m', 770, 108);
+  g.fillStyle = '#f2c21a';
+  g.fillRect(0, 192, 256, 256);
+  g.fillStyle = '#111';
+  g.beginPath();
+  for (const [x, y] of [[70, 222], [140, 222], [206, 320], [140, 418], [70, 418], [136, 320]]) g.lineTo(x, y);
+  g.fill();
+  for (const [i, t] of ['150', '100', '50'].entries()) {
+    g.fillStyle = '#f4efe6';
+    g.fillRect(256 + i * 128, 192, 128, 128);
+    g.fillStyle = '#b3121d';
+    g.font = '900 68px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(t, 320 + i * 128, 260);
+    g.textAlign = 'left';
+  }
+  // Tejido de rombos escalonados, de diseño propio.
+  const tonos = ['#b3121d', '#e9a02c', '#1c7a5e', '#5b2a6e', '#e9532a', '#f4efe6'];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) {
+    const d = Math.abs((x % 8) - 3.5) + Math.abs((y % 8) - 3.5);
+    g.fillStyle = tonos[Math.floor(d) % 6];
+    g.fillRect(640 + x * 12, 192 + y * 16, 12, 16);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Recorta una zona del atlas de rótulos para un plano. */
+function plano(w: number, h: number, [x, y, a, b]: readonly [number, number, number, number]): BufferGeometry {
+  const g = new PlaneGeometry(w, h);
+  const uv = g.getAttribute('uv');
+  for (let i = 0; i < 4; i++) uv.setXY(i, (x + uv.getX(i) * a) / 1024, 1 - (y + (1 - uv.getY(i)) * b) / 512);
+  return g;
+}
+
+function llama(lana: number): BufferGeometry {
+  const p: BufferGeometry[] = [];
+  const poner = (g: BufferGeometry, color: number, x: number, y: number, z: number) => p.push(colorear(g.translate(x, y, z), color));
+  poner(new SphereGeometry(0.34, 12, 9).scale(0.86, 0.92, 1.5), lana, 0, 0.98, 0);
+  poner(new CylinderGeometry(0.11, 0.19, 0.78, 9).rotateX(0.32), lana, 0, 1.45, 0.5);
+  poner(new SphereGeometry(0.13, 10, 8).scale(0.85, 0.85, 1.35), lana, 0, 1.86, 0.68);
+  poner(new BoxGeometry(0.1, 0.09, 0.1), 0x3a2c22, 0, 1.82, 0.85);
+  for (const x of [-0.055, 0.055]) poner(new ConeGeometry(0.035, 0.2, 5), lana, x, 2.03, 0.6);
+  for (const x of [-0.16, 0.16]) for (const z of [-0.34, 0.34]) poner(new CylinderGeometry(0.065, 0.045, 0.72, 7), lana, x, 0.36, z);
+  poner(new SphereGeometry(0.1, 8, 6), lana, 0, 1.08, -0.55);
+  return unir(p);
+}
+
+function casa(ancho: number, largo: number): BufferGeometry {
+  const muro = 0xa87a55;
+  const p: BufferGeometry[] = [colorear(new BoxGeometry(ancho, 2.7, largo).translate(0, 1.35, 0), muro), colorear(new BoxGeometry(ancho + 0.1, 0.5, largo + 0.1).translate(0, 0.25, 0), 0x6e6258)];
+  // Techo a dos aguas con tejas onduladas.
+  const techo = new PlaneGeometry(1, 1, 26, 3);
+  const q = techo.getAttribute('position');
+  const lado = (s: number) => {
+    const g = techo.clone();
+    const a = g.getAttribute('position');
+    for (let i = 0; i < a.count; i++) {
+      const u = q.getX(i) + 0.5;
+      const v = q.getY(i) + 0.5;
+      a.setXYZ(i, s * (1 - v) * (ancho / 2 + 0.45), 2.62 + v * ancho * 0.27 + Math.abs(Math.sin(u * 26 * Math.PI)) * 0.07, (u - 0.5) * (largo + 0.8) * -s);
+    }
+    g.computeVertexNormals();
+    return colorear(g, 0x8c4327);
+  };
+  p.push(lado(1), lado(-1));
+  for (const s of [-1, 1]) {
+    const hastial = new BufferGeometry();
+    hastial.setAttribute('position', new Float32BufferAttribute([-ancho / 2, 2.7, (s * largo) / 2, ancho / 2, 2.7, (s * largo) / 2, 0, 2.7 + ancho * 0.25, (s * largo) / 2], 3));
+    hastial.setAttribute('uv', new Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2));
+    hastial.setIndex(s > 0 ? [0, 1, 2] : [1, 0, 2]);
+    hastial.computeVertexNormals();
+    p.push(colorear(hastial, muro));
+  }
+  p.push(colorear(new BoxGeometry(0.12, 1.95, 0.95).translate(ancho / 2 + 0.02, 0.98, largo * 0.12), 0x2c5f73), colorear(new BoxGeometry(0.1, 0.8, 0.8).translate(ancho / 2 + 0.02, 1.55, -largo * 0.25), 0x1a1512));
+  return unir(p.map((g) => (g.index ? g.toNonIndexed() : g)));
+}
+
+/** Paisaje andino de la pista de Perú. Todo es geometría o textura propia. */
+export class MundoPeru {
+  readonly grupo = new Group();
+  /** Uniformes de la línea de trazada: velocidad del auto y visibilidad. */
+  readonly trazada = { uVelocidad: { value: 0 }, uAuto: { value: new Vector3() } };
+  readonly lineaTrazada: Mesh;
+  private readonly matas: { malla: InstancedMesh; total: number }[] = [];
+  private readonly extras: Mesh[] = [];
+
+  constructor(
+    private readonly pista: Pista,
+    private readonly r: RecursosMundo,
+    /** Velocidad ideal por muestra, en m/s. */
+    ideal: Float64Array,
+  ) {
+    this.crearPista();
+    this.crearTerreno();
+    this.crearMatas();
+    this.crearRocas();
+    this.crearConstrucciones();
+    this.crearExtras();
+    this.lineaTrazada = this.crearLinea(ideal);
+    this.grupo.traverse((o) => {
+      o.updateMatrixWorld();
+      if (!this.extras.includes(o as Mesh)) o.matrixAutoUpdate = false;
+    });
+  }
+
+  private crearPista(): void {
+    const { pista: p, r } = this;
+    const m = p.medio;
+    const asfalto = conLuzHorneada(new MeshStandardMaterial({ map: r.asfalto, normalMap: r.asfaltoN, normalScale: new Vector2(0.9, 0.9), roughness: 0.82, envMapIntensity: 0.55 }), r);
+    const berma = conLuzHorneada(new MeshStandardMaterial({ map: r.berma, normalMap: r.bermaN, normalScale: new Vector2(1.2, 1.2), roughness: 1, envMapIntensity: 0.5 }), r);
+    const piedra = conLuzHorneada(new MeshStandardMaterial({ map: r.muro, normalMap: r.muroN, normalScale: new Vector2(1.5, 1.5), roughness: 0.95, envMapIntensity: 0.5 }), r);
+    const piano = conLuzHorneada(new MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.6 }), r);
+    const sectores = 12;
+    for (let q = 0; q < sectores; q++) {
+      const a = Math.floor((q / sectores) * p.n);
+      const b = Math.floor(((q + 1) / sectores) * p.n);
+      const poner = (l: BufferGeometry[], mat: MeshStandardMaterial): Mesh | undefined => {
+        if (l.length === 0) return undefined;
+        const malla = new Mesh(unir(l), mat);
+        malla.receiveShadow = true;
+        this.grupo.add(malla);
+        return malla;
+      };
+      // Los dos lados van en una sola malla por sector y material: la mitad de draw calls.
+      const bermas: BufferGeometry[] = [];
+      const muretes: BufferGeometry[] = [];
+      const bordes: BufferGeometry[] = [];
+      poner([cinta(p, a, b, 1, () => [[-m, -0.03, 0], [-m * 0.96, 0, 0.02], [-m / 2, 0.012, 0.25], [0, 0.02, 0.5], [m / 2, 0.012, 0.75], [m * 0.96, 0, 0.98], [m, -0.03, 1]], METROS_ASFALTO)], asfalto);
+      for (const s of [1, -1]) {
+        const muros = s > 0 ? p.muroIzq : p.muroDer;
+        const pianos = s > 0 ? p.pianoIzq : p.pianoDer;
+        const orden = (l: Punto[]) => (s > 0 ? l : l.reverse());
+        bermas.push(cinta(p, a, b, 2, (i) => orden([[s * (m - 0.02), -0.045, m / 6], [s * (m + 1.3), -0.075, (m + 1.3) / 6], [s * (muros[i] + 0.1), -0.05, (muros[i] + 0.1) / 6]]), 6));
+        bermas.push(cinta(p, a, b, 4, (i) => orden([[s * (muros[i] + 0.4), -0.2, 1.1], [s * (muros[i] + 3), -0.75, 1.6], [s * (muros[i] + 7), -1.6, 2.3]]), 6));
+        // Muro de piedra seca con remate irregular.
+        const alto = (i: number) => 0.86 + Math.sin(i * 1.3) * 0.05 + Math.sin(i * 0.37) * 0.07;
+        const g = cinta(p, a, b, 3, (i) => orden([[s * muros[i], -0.25, 0], [s * (muros[i] + 0.05), alto(i), 0.9], [s * (muros[i] + 0.4), alto(i) + 0.02, 1.2], [s * (muros[i] + 0.5), -0.6, 2.1]]), 4).toNonIndexed();
+        // Las UV del muro van a lo largo de x en la textura.
+        const uv = g.getAttribute('uv');
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+        g.computeVertexNormals();
+        muretes.push(g);
+        // Pianos: solo donde hay curva.
+        for (let i = a; i < b; ) {
+          if (pianos[i] < 0.35) {
+            i++;
+            continue;
+          }
+          let f = i;
+          while (f < b && pianos[f % p.n] >= 0.35) f++;
+          const g = cinta(p, i, f, 1, () => orden([[s * (m - 0.05), -0.02, 0], [s * (m + 0.25), 0.03, 0.3], [s * (m + ANCHO_PIANO - 0.1), 0.035, 0.9], [s * (m + ANCHO_PIANO), -0.06, 1]]), 6).toNonIndexed();
+          const n = g.getAttribute('position').count;
+          const col = new Float32Array(n * 3);
+          const tonos = [new Color(0xa81c16), new Color(0xd9d5ca)];
+          for (let k = 0; k < n; k++) tonos[(Math.floor(k / 18) + i) & 1].toArray(col, k * 3);
+          g.setAttribute('color', new BufferAttribute(col, 3));
+          bordes.push(g);
+          i = f + 1;
+        }
+      }
+      poner(bermas, berma);
+      poner(bordes, piano);
+      const muro = poner(muretes, piedra)!;
+      muro.castShadow = true;
+      muro.layers.enable(CAPA_SOMBRA);
+    }
+  }
+
+  private crearTerreno(): void {
+    const { r, pista } = this;
+    const { muestras: n, lado, cx, cz, alturas } = r.alturas;
+    const mat = new MeshBasicMaterial({ map: r.terreno, toneMapped: false });
+    materialTerreno(mat, r.detalle);
+    const celda = lado / (n - 1);
+    const bloques = 8;
+    const k = (n - 1) / bloques;
+    for (let bj = 0; bj < bloques; bj++) for (let bi = 0; bi < bloques; bi++) {
+      const x0 = cx - lado / 2 + bi * k * celda;
+      const z0 = cz - lado / 2 + bj * k * celda;
+      let d = Infinity;
+      for (let i = 0; i < pista.n; i += 6) d = Math.min(d, Math.hypot(Math.max(x0 - pista.x[i], 0, pista.x[i] - x0 - k * celda), Math.max(z0 - pista.z[i], 0, pista.z[i] - z0 - k * celda)));
+      const paso = d < 25 ? 1 : d < 160 ? 2 : 4;
+      const f = k / paso + 1;
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const nor: number[] = [];
+      const ind: number[] = [];
+      const h = (i: number, j: number) => alturas[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
+      // Una falda alrededor tapa las grietas entre bloques de distinto detalle.
+      for (let j = -1; j <= f; j++) for (let i = -1; i <= f; i++) {
+        const a = Math.min(f - 1, Math.max(0, i)) * paso + bi * k;
+        const b = Math.min(f - 1, Math.max(0, j)) * paso + bj * k;
+        const borde = i < 0 || j < 0 || i === f || j === f;
+        pos.push(cx - lado / 2 + a * celda, h(a, b) - (borde ? 5 : 0), cz - lado / 2 + b * celda);
+        uv.push(a / (n - 1), 1 - b / (n - 1));
+        const dx = (h(a - 1, b) - h(a + 1, b)) / (2 * celda);
+        const dz = (h(a, b - 1) - h(a, b + 1)) / (2 * celda);
+        const l = 1 / Math.hypot(dx, 1, dz);
+        nor.push(dx * l, l, dz * l);
+        if (i >= 0 && j >= 0) {
+          const w = f + 2;
+          const o = (j + 1) * w + i + 1;
+          ind.push(o - w - 1, o - 1, o - w, o - w, o - 1, o);
+        }
+      }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+      g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+      g.setIndex(ind);
+      this.grupo.add(new Mesh(g, mat));
+    }
+    // Anillo lejano: une el terreno con el horizonte del panorama.
+    const anillo = new BufferGeometry();
+    const p: number[] = [];
+    const c: number[] = [];
+    const ind: number[] = [];
+    const lados = 72;
+    const bruma = new Color(0x8f9478);
+    for (let j = 0; j <= 4; j++) for (let i = 0; i <= lados; i++) {
+      const a = (i / lados) * Math.PI * 2;
+      const cua = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+      const R = j === 0 ? (lado / 2 - 6) * cua : (lado / 2) * cua + j * j * 55;
+      const x = cx + Math.cos(a) * R;
+      const z = cz + Math.sin(a) * R;
+      const h = alturaTerreno(r.alturas, x, z);
+      p.push(x, j === 0 ? h - 3 : h - j * j * 9, z);
+      const l = 0.35 + 0.3 * Math.sin(a * 5 + j) ** 2;
+      c.push(bruma.r * l * 2, bruma.g * l * 2, bruma.b * l * 2);
+      if (j > 0 && i > 0) {
+        const o = j * (lados + 1) + i;
+        ind.push(o - lados - 2, o - lados - 1, o - 1, o - lados - 1, o, o - 1);
+      }
+    }
+    anillo.setAttribute('position', new Float32BufferAttribute(p, 3));
+    anillo.setAttribute('color', new Float32BufferAttribute(c, 3));
+    anillo.setIndex(ind);
+    this.grupo.add(new Mesh(anillo, new MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: DoubleSide })));
+  }
+
+  /** Punto al azar fuera de los muros, a una distancia dada del borde, sin caer sobre otro tramo. */
+  private sembrar(azar: () => number, desde: number, minimo: number, maximo: number, salida: Vector3): boolean {
+    const p = this.pista;
+    const s = desde * p.longitud;
+    const izq = azar() < 0.5;
+    const l = (p.valor(izq ? p.muroIzq : p.muroDer, s) + minimo + azar() ** 1.8 * (maximo - minimo)) * (izq ? 1 : -1);
+    salida.x = p.valor(p.x, s) + p.valor(p.tz, s) * l;
+    salida.z = p.valor(p.z, s) - p.valor(p.tx, s) * l;
+    for (let i = 0; i < p.n; i += 4) if ((p.x[i] - salida.x) ** 2 + (p.z[i] - salida.z) ** 2 < (p.medio + 6.5) ** 2) return false;
+    salida.y = alturaTerreno(this.r.alturas, salida.x, salida.z);
+    return true;
+  }
+
+  private crearMatas(): void {
+    const azar = crearAleatorio(12);
+    const cruz: BufferGeometry[] = [];
+    for (let i = 0; i < 2; i++) cruz.push(new PlaneGeometry(1.25, 1).translate(0, 0.46, 0).rotateY((i * Math.PI) / 2));
+    const g = unir(cruz);
+    const mat = new MeshBasicMaterial({ map: this.r.ichu, alphaTest: 0.42, side: DoubleSide, toneMapped: false });
+    const sectores = 12;
+    const total = Math.ceil((ICHU_BASE * VEGETACION_MAXIMA) / sectores);
+    const M = new Matrix4();
+    const pos = new Vector3();
+    const giro = new Quaternion();
+    const esc = new Vector3();
+    const eje = new Vector3(0, 1, 0);
+    const color = new Color();
+    for (let q = 0; q < sectores; q++) {
+      const malla = new InstancedMesh(g, mat, total);
+      for (let i = 0; i < total; ) {
+        if (!this.sembrar(azar, (q + azar()) / sectores, 0.9, 58, pos)) continue;
+        const e = 0.55 + azar() * 0.95;
+        pos.y -= 0.06;
+        malla.setMatrixAt(i, M.compose(pos, giro.setFromAxisAngle(eje, azar() * 6.28), esc.set(e, e * (0.8 + azar() * 0.4), e)));
+        // La mata toma la luz precalculada de donde crece.
+        const l = 0.34 + 0.72 * luzEn(this.r, pos.x, pos.z, 0) * (0.8 + azar() * 0.3);
+        malla.setColorAt(i++, color.setRGB(l, l * (0.96 + azar() * 0.08), l * 0.96));
+      }
+      malla.computeBoundingSphere();
+      this.matas.push({ malla, total });
+      this.grupo.add(malla);
+    }
+    this.vegetacion(1);
+  }
+
+  private crearRocas(): void {
+    const azar = crearAleatorio(44);
+    const mat = conLuzHorneada(new MeshStandardMaterial({ map: this.r.berma, normalMap: this.r.bermaN, color: 0xb9aea2, roughness: 0.95, envMapIntensity: 0.5 }), this.r);
+    const M = new Matrix4();
+    const pos = new Vector3();
+    const giro = new Quaternion();
+    const esc = new Vector3();
+    for (let v = 0; v < 3; v++) {
+      const g = new IcosahedronGeometry(1, 1);
+      const a = g.getAttribute('position');
+      const uv = g.getAttribute('uv');
+      const cortes = Array.from({ length: 9 }, () => new Vector3(azar() - 0.5, azar() - 0.4, azar() - 0.5).normalize());
+      const w = new Vector3();
+      for (let i = 0; i < a.count; i++) {
+        w.fromBufferAttribute(a, i);
+        // Cortes planos: dan caras de fractura en lugar de una esfera abollada.
+        for (const c of cortes) {
+          const d = w.dot(c);
+          if (d > 0.68) w.addScaledVector(c, 0.68 - d);
+        }
+        a.setXYZ(i, w.x, w.y * 0.78, w.z);
+        uv.setXY(i, w.x * 0.4 + w.y * 0.2, w.z * 0.4 + w.y * 0.35);
+      }
+      g.computeVertexNormals();
+      for (let q = 0; q < 4; q++) {
+        const n = 56;
+        const malla = new InstancedMesh(g, mat, n);
+        for (let i = 0; i < n; ) {
+          if (!this.sembrar(azar, (q + azar()) / 4, 1.5, 85, pos)) continue;
+          const e = 0.22 + azar() ** 3.2 * 2.9;
+          pos.y += e * 0.12;
+          giro.setFromAxisAngle(new Vector3(azar() - 0.5, azar() + 0.4, azar() - 0.5).normalize(), azar() * 6.28);
+          malla.setMatrixAt(i++, M.compose(pos, giro, esc.set(e * (0.8 + azar() * 0.7), e * (0.7 + azar() * 0.4), e)));
+        }
+        malla.computeBoundingSphere();
+        this.grupo.add(malla);
+      }
+    }
+  }
+
+  private crearConstrucciones(): void {
+    const { pista: p, r } = this;
+    const azar = crearAleatorio(5);
+    const colorido = conLuzHorneada(new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, envMapIntensity: 0.55 }), r);
+    const metal = conLuzHorneada(new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.65 }), r);
+    const atlas = rotulos();
+    const cartel = conLuzHorneada(new MeshStandardMaterial({ map: atlas, roughness: 0.65, side: DoubleSide, envMapIntensity: 0.6 }), r);
+    const ubicar = (g: BufferGeometry, s: number, lateral: number, alto: number, giro = 0): BufferGeometry => {
+      const x = p.valor(p.x, s) + p.valor(p.tz, s) * lateral;
+      const z = p.valor(p.z, s) - p.valor(p.tx, s) * lateral;
+      return g.rotateY(Math.atan2(p.valor(p.tx, s), p.valor(p.tz, s)) + giro).translate(x, p.altura(s, lateral) + alto, z);
+    };
+    const poner = (l: BufferGeometry[], m: MeshStandardMaterial, sombra = false) => {
+      if (l.length === 0) return;
+      const malla = new Mesh(unir(l.map((g) => (g.index ? g.toNonIndexed() : g))), m);
+      malla.receiveShadow = true;
+      if (sombra) {
+        malla.castShadow = true;
+        malla.layers.enable(CAPA_SOMBRA);
+      }
+      this.grupo.add(malla);
+    };
+
+    // Pórtico de meta: dos torres de celosía y una viga con el letrero hacia los autos que llegan.
+    const acero = 0x9aa0a6;
+    const portico: BufferGeometry[] = [];
+    const ancho = p.medio + 2.6;
+    const barra = (a: Vector3, b: Vector3, grosor: number) => {
+      const g = new CylinderGeometry(grosor, grosor, a.distanceTo(b), 6);
+      g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+      return colorear(g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), acero);
+    };
+    const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+    for (const s of [-1, 1]) for (const [dx, dz] of [[-0.3, -0.3], [0.3, -0.3], [0.3, 0.3], [-0.3, 0.3]]) {
+      portico.push(barra(V(s * ancho + dx, -0.3, dz), V(s * ancho + dx, 7.4, dz), 0.05));
+      for (let y = 0; y < 7; y++) portico.push(barra(V(s * ancho + dx, y, dz), V(s * ancho + (dz > 0 ? -dx : dx), y + 1, dz > 0 ? dz : -dz), 0.024));
+    }
+    for (const [y, z] of [[6.7, -0.3], [6.7, 0.3], [7.4, -0.3], [7.4, 0.3]]) portico.push(barra(V(-ancho, y, z), V(ancho, y, z), 0.05));
+    poner([ubicar(unir(portico), 0, 0, 0)], metal, true);
+    const letrero = plano(ancho * 1.86, 1.75, [0, 0, 1024, 192]);
+    const reverso = letrero.clone();
+    poner([ubicar(letrero.rotateY(Math.PI).translate(0, 6.95, -0.42), 0, 0, 0), ubicar(reverso.translate(0, 6.95, 0.42), 0, 0, 0)], cartel);
+
+    // Línea de meta a cuadros.
+    const cuadros: BufferGeometry[] = [];
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 3; j++) if ((i + j) & 1) cuadros.push(new PlaneGeometry(p.datos.ancho / 24, 0.45).rotateX(-Math.PI / 2).translate(-p.medio + ((i + 0.5) * p.datos.ancho) / 24, 0, (j - 1) * 0.45));
+    const linea = new Mesh(ubicar(unir(cuadros), 0, 0, 0.034), conLuzHorneada(new MeshStandardMaterial({ color: 0xe8e4da, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 }), r));
+    this.grupo.add(linea);
+
+    // Señales: flechas en el exterior de las curvas y distancias antes de las frenadas fuertes.
+    const carteles: BufferGeometry[] = [];
+    const postes: BufferGeometry[] = [];
+    let previa = -1e9;
+    for (let i = 0; i < p.n; i++) {
+      const c = p.curvatura[i];
+      const s = i * p.ds;
+      if (Math.abs(c) < 1 / 62 || s - previa < 9) continue;
+      const lado = c > 0 ? -1 : 1;
+      const l = (p.valor(c > 0 ? p.muroDer : p.muroIzq, s) + 0.9) * lado;
+      const g = plano(1.25, 1.25, [0, 192, 256, 256]);
+      // La flecha apunta hacia el interior de la curva, vista desde el auto.
+      if (c > 0) g.scale(-1, 1, 1);
+      carteles.push(ubicar(g.rotateY(Math.PI - c * 6), s, l, 1.75));
+      postes.push(ubicar(colorear(new CylinderGeometry(0.04, 0.04, 2.6, 6), 0x8a8f94), s, l * 1.004, 0.6));
+      previa = s;
+    }
+    for (let i = 0; i < p.n; i++) {
+      const entra = Math.abs(p.curvatura[i]) > 1 / 32 && Math.abs(p.curvatura[(i + p.n - 1) % p.n]) <= 1 / 32;
+      if (!entra) continue;
+      for (const [k, d] of [150, 100, 50].entries()) {
+        const s = p.normalizar(i * p.ds - 12 - d);
+        const l = p.valor(p.muroDer, s) + 0.8;
+        carteles.push(ubicar(plano(0.95, 0.95, [256 + k * 128, 192, 128, 128]).rotateY(Math.PI), s, -l, 1.65));
+        postes.push(ubicar(colorear(new CylinderGeometry(0.035, 0.035, 2.4, 6), 0x8a8f94), s, -l * 1.004, 0.55));
+      }
+    }
+    poner(postes, metal);
+
+    // Banderolas tejidas en la recta principal.
+    const tela: BufferGeometry[] = [];
+    const mastiles: BufferGeometry[] = [];
+    for (let k = 0; k < 12; k++) for (const lado of [1, -1]) {
+      const s = p.normalizar(-95 + k * 17);
+      const l = (p.valor(lado > 0 ? p.muroIzq : p.muroDer, s) + 1.1) * lado;
+      const g = new PlaneGeometry(0.8, 3, 1, 8);
+      const uv = g.getAttribute('uv');
+      const a = g.getAttribute('position');
+      for (let i = 0; i < a.count; i++) {
+        uv.setXY(i, (640 + uv.getX(i) * 96) / 1024, 1 - (192 + (1 - uv.getY(i)) * 256) / 512);
+        a.setZ(i, Math.sin(a.getY(i) * 1.7 + k) * 0.12 * (a.getX(i) + 0.4));
+      }
+      g.computeVertexNormals();
+      tela.push(ubicar(g.translate(0.45, 3, 0), s, l, 0));
+      mastiles.push(ubicar(colorear(new CylinderGeometry(0.035, 0.05, 4.9, 7), 0xc9ccd0).translate(0, 2.2, 0), s, l, 0));
+    }
+    poner([...carteles, ...tela], cartel);
+    poner(mastiles, metal);
+
+    // Caserío de adobe junto a la recta y llamas pastando.
+    const casas: BufferGeometry[] = [];
+    for (const [s, l, w, d, a] of [[60, 24, 5, 8, 0.1], [78, 27, 4.5, 6.5, -0.3], [44, 33, 4.5, 7, 1.4], [98, 25, 5, 9, 0.2], [66, 41, 4, 6, 0.8], [120, 30, 4.6, 7, -0.1], [-160, 26, 5, 8, 0.2], [-182, 30, 4.4, 6.4, -0.5], [1010, 26, 4.6, 7, 0.3], [1032, 31, 4.2, 6, -0.4]] as const) {
+      const q = p.normalizar(s);
+      const x = p.valor(p.x, q) + p.valor(p.tz, q) * l;
+      const z = p.valor(p.z, q) - p.valor(p.tx, q) * l;
+      casas.push(casa(w, d).rotateY(Math.atan2(p.valor(p.tx, q), p.valor(p.tz, q)) + Math.PI + a).translate(x, alturaTerreno(r.alturas, x, z) - 0.35, z));
+    }
+    poner(casas, colorido);
+    const rebano: BufferGeometry[] = [];
+    const pos = new Vector3();
+    const lanas = [0xe6dcc8, 0x8a5f3c, 0xf0e9da, 0x4a3427, 0xb98d5f].map(llama);
+    for (const s of [300, 640, 905, 1290, 1720, 2060, 2380]) for (let i = 0; i < 5; ) {
+      if (!this.sembrar(azar, p.normalizar(s + azar() * 34) / p.longitud, 3, 24, pos)) continue;
+      const e = 0.8 + azar() * 0.25;
+      rebano.push(lanas[Math.floor(azar() * 5)].clone().scale(e, e, e).rotateY(azar() * 6.28).translate(pos.x, pos.y - 0.03, pos.z));
+      i++;
+    }
+    poner(rebano, colorido);
+  }
+
+  /** Mallas sueltas para medir el costo de los draw calls en la prueba de rendimiento. */
+  private crearExtras(): void {
+    const g = unir([colorear(new ConeGeometry(0.17, 0.55, 12).translate(0, 0.3, 0), 0xd84d17), colorear(new BoxGeometry(0.42, 0.05, 0.42).translate(0, 0.025, 0), 0x222222)]);
+    const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+    for (let i = 0; i < OBJETOS_MAXIMO; i++) {
+      const malla = new Mesh(g, m);
+      malla.visible = false;
+      this.extras.push(malla);
+      this.grupo.add(malla);
+    }
+  }
+
+  private crearLinea(ideal: Float64Array): Mesh {
+    const p = this.pista;
+    const g = cinta(p, 0, p.n, 1, () => [[-0.28, 0.045, 0], [0.28, 0.045, 1]], 8);
+    const n = g.getAttribute('position').count;
+    const v = new Float32Array(n);
+    for (let i = 0; i < n; i++) v[i] = ideal[Math.floor(i / 2) % p.n];
+    g.setAttribute('ideal', new BufferAttribute(v, 1));
+    const m = new Mesh(
+      g,
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        uniforms: this.trazada,
+        vertexShader: 'attribute float ideal; varying float vI; varying vec2 vU; varying float vD; uniform vec3 uAuto; void main(){ vI = ideal; vU = uv; vec4 w = modelMatrix * vec4(position, 1.); vD = distance(w.xyz, uAuto); gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `varying float vI; varying vec2 vU; varying float vD; uniform float uVelocidad;
+          void main(){ float e = (uVelocidad - vI) / max(8., vI); vec3 c = mix(vec3(.16,.78,.42), vec3(.98,.72,.12), smoothstep(-.06,.08,e)); c = mix(c, vec3(.9,.12,.08), smoothstep(.08,.28,e));
+          float a = step(.38, fract(vU.y * 1.)) * smoothstep(0.,.18,vU.x) * smoothstep(1.,.82,vU.x) * smoothstep(95.,55.,vD) * smoothstep(4.,9.,vD); gl_FragColor = vec4(c, a * .62); }`,
+      }),
+    );
+    m.renderOrder = 2;
+    m.visible = false;
+    m.frustumCulled = false;
+    this.grupo.add(m);
+    return m;
+  }
+
+  vegetacion(factor: number): void {
+    for (const { malla, total } of this.matas) {
+      malla.count = Math.round((total * factor) / VEGETACION_MAXIMA);
+      malla.visible = malla.count > 0;
+      malla.instanceMatrix.setUsage(DynamicDrawUsage);
+    }
+  }
+
+  objetos(cantidad: number): void {
+    this.extras.forEach((m, i) => (m.visible = i < cantidad));
+  }
+
+  moverObjetos(s: number): void {
+    const p = this.pista;
+    for (let i = 0; i < this.extras.length; i++) {
+      const m = this.extras[i];
+      if (!m.visible) break;
+      const q = Math.floor(s / 4) * 4 + 14 + Math.floor(i / 10) * 4;
+      const k = i % 10;
+      const l = (k < 5 ? 1 : -1) * (p.medio + 0.4 + (k % 5) * 0.55);
+      m.position.set(p.valor(p.x, q) + p.valor(p.tz, q) * l, p.altura(q, l), p.valor(p.z, q) - p.valor(p.tx, q) * l);
+    }
+  }
+}

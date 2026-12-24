@@ -1,4 +1,5 @@
 import type { ResultadoCaso, TramoResistencia } from './pruebas-rendimiento';
+import type { Resumen } from './estadisticas';
 import type { Refresco } from './refresco';
 
 export const ESQUEMA_REGISTRO = 1;
@@ -33,6 +34,8 @@ export interface Registro {
   barrido?: { fecha: string; interrupciones: number; completo: boolean; casos: ResultadoCaso[] };
   resistencia?: { fecha: string; interrupciones: number; completa: boolean; tramos: TramoResistencia[] };
   tactil?: RegistroTactil;
+  /** Rendimiento de la última carrera real, sin escena de prueba. */
+  carrera?: { fecha: string; vueltas: number; resumen: Resumen; densidad: number };
 }
 
 export function registroVacio(): Registro {
@@ -73,9 +76,13 @@ export function guardarRegistro(registro: Registro): void {
 }
 
 /** Debe llamarse directamente desde un toque: iOS exige gesto del usuario para compartir. */
-export async function compartirRegistro(registro: Registro): Promise<'compartido' | 'descargado' | 'cancelado'> {
-  const nombre = `curva-brava-${registro.fecha.slice(0, 19).replaceAll(':', '-')}.json`;
-  const archivo = new File([JSON.stringify(registro, null, 1)], nombre, { type: 'application/json' });
+export function compartirRegistro(registro: Registro): Promise<'compartido' | 'descargado' | 'cancelado'> {
+  return compartirArchivo(`curva-brava-${registro.fecha.slice(0, 19).replaceAll(':', '-')}.json`, JSON.stringify(registro, null, 1));
+}
+
+/** Debe llamarse directamente desde un toque: iOS exige gesto del usuario para compartir. */
+export async function compartirArchivo(nombre: string, contenido: string): Promise<'compartido' | 'descargado' | 'cancelado'> {
+  const archivo = new File([contenido], nombre, { type: 'application/json' });
   if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [archivo] })) {
     try {
       await navigator.share({ files: [archivo] });

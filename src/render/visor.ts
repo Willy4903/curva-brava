@@ -1,6 +1,9 @@
 import { ACESFilmicToneMapping, PCFShadowMap, SRGBColorSpace, type Texture, WebGLRenderer } from 'three';
 import type { ConfigEscena } from '../rendimiento/escena-config';
-import { EscenaCarga } from './escena-carga';
+import type { Sesion } from '../carrera/sesion';
+import { COLORES } from './auto';
+import { Escena } from './escena';
+import type { RecursosMundo } from './recursos';
 
 const MUESTRAS_MSAA = 4;
 
@@ -11,23 +14,26 @@ export function memoriaTextura(ancho: number, alto: number, bytes: number, mipma
 /** Une el renderer con la escena. Todo lo que sabe de WebGL vive aquí. */
 export class Visor {
   readonly renderer: WebGLRenderer;
-  readonly escena: EscenaCarga;
+  readonly escena: Escena;
+  readonly colores = COLORES;
   densidad = 2;
   contextoPerdido = false;
   private readonly pixel = new Uint8Array(4);
 
   constructor(
     private readonly lienzo: HTMLCanvasElement,
+    sesion: Sesion,
+    recursos: RecursosMundo,
     alPerder: () => void,
     alRecuperar: () => void,
   ) {
     this.renderer = new WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
+    this.renderer.toneMappingExposure = 0.92;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.escena = new EscenaCarga();
+    this.escena = new Escena(sesion, recursos);
     lienzo.addEventListener('webglcontextlost', () => {
       this.contextoPerdido = true;
       alPerder();
@@ -45,17 +51,24 @@ export class Visor {
     const alto = Math.max(1, this.lienzo.clientHeight);
     this.renderer.setPixelRatio(this.densidad);
     this.renderer.setSize(ancho, alto, false);
+    this.escena.altoPx = this.lienzo.height;
     this.escena.proporcion(ancho / alto);
   }
 
   fijarDensidad(valor: number): void {
     this.densidad = valor;
     this.renderer.setPixelRatio(valor);
+    this.escena.altoPx = this.lienzo.height;
   }
 
   aplicar(config: ConfigEscena): void {
     this.fijarDensidad(config.densidad);
     this.escena.aplicar(config);
+  }
+
+  async precompilar(): Promise<void> {
+    this.escena.preparar(1, 0);
+    await this.renderer.compileAsync(this.escena.escena, this.escena.camara);
   }
 
   dibujar(alfa: number, dt: number): void {
