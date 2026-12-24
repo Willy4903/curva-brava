@@ -340,7 +340,7 @@ async function medir(tipo: 'barrido' | 'resistencia'): Promise<void> {
 
 function aceptarLimite(): Promise<boolean> {
   return new Promise((resolver) => {
-    abrirDialogo('El iPhone limita la animación a 30 fps', 'Suele ser el modo de bajo consumo. Desactívalo en Ajustes, Batería, y vuelve a medir. Con el límite activo la medición no sirve.', [
+    abrirDialogo('Tu equipo limita la animación a 30 fps', 'Suele ser el modo de bajo consumo o ahorro de batería. Desactívalo en los ajustes de batería y vuelve a medir. Con el límite activo la medición no sirve.', [
       { texto: 'Volver', principal: true, accion: () => resolver(false) },
       { texto: 'Medir igual', accion: () => resolver(true) },
     ]);
@@ -416,7 +416,7 @@ function pausar(): void {
 
 function mostrarPausa(): void {
   if (visor?.contextoPerdido) {
-    abrirDialogo('Recuperando los gráficos', 'iOS liberó la memoria gráfica. Tu avance está guardado.', [{ texto: 'Salir', accion: salir }]);
+    abrirDialogo('Recuperando los gráficos', 'El sistema liberó la memoria gráfica. Tu avance está guardado.', [{ texto: 'Salir', accion: salir }]);
     return;
   }
   if (modo === 'carrera') {
@@ -609,15 +609,18 @@ window.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') document.body.dataset.toque = '1';
 }, true);
 
-// En iPhone la API Fullscreen no existe para elementos comunes; en PC sí.
+// En iPhone la API Fullscreen no existe para elementos comunes; en Android y PC sí.
 if (typeof document.documentElement.requestFullscreen === 'function' && !estaInstalada()) {
   elemento('b-completa').hidden = false;
+  document.body.dataset.completa = '1';
   alPulsar('b-completa', () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()));
 }
 
 elemento('est-version').textContent = `${__VERSION__} (${__COMMIT__})`;
 elemento('est-instalada').textContent = estaInstalada() ? 'Sí' : 'No, abierta en el navegador';
-elemento('ayuda-instalar').hidden = estaInstalada() || !/iPhone|iPad/.test(navigator.userAgent);
+const esAndroid = /Android/.test(navigator.userAgent);
+elemento('ayuda-instalar').hidden = estaInstalada() || !(esAndroid || /iPhone|iPad/.test(navigator.userAgent));
+if (esAndroid) elemento('ayuda-instalar').textContent = 'Para instalar: menú del navegador, luego "Agregar a la pantalla principal".';
 bloquearGestos(document.body);
 
 const textoOffline = elemento('est-offline');

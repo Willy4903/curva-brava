@@ -146,10 +146,10 @@ test('ciclo de vida: pausa al ocultar y al girar; continúa solo cuando se pide'
   await page.getByRole('button', { name: 'Continuar' }).tap();
   expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
   await page.setViewportSize({ width: 393, height: 852 });
-  await expect(page.getByText('Gira tu iPhone')).toBeVisible();
+  await expect(page.getByText('Gira tu celular')).toBeVisible();
   await expect.poll(() => page.evaluate(() => __curvaBrava.enPausa())).toBe(true);
   await page.setViewportSize({ width: 852, height: 393 });
-  await expect(page.getByText('Gira tu iPhone')).toBeHidden();
+  await expect(page.getByText('Gira tu celular')).toBeHidden();
   await page.getByRole('button', { name: 'Continuar' }).tap();
   expect(await page.evaluate(() => __curvaBrava.activo())).toBe(true);
 });

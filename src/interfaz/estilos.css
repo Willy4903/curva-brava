@@ -70,8 +70,8 @@ h2 { font-size: 22px; line-height: 1.15; }
 #inicio nav { display: flex; flex-wrap: wrap; gap: 10px; }
 #b-correr { min-width: 170px; font-size: 20px; }
 #inicio nav button:not(.principal) { background: rgb(16 19 23 / 0.72); }
-@media (pointer: coarse) { #b-completa { display: none; } }
-@media (pointer: fine) { #inicio { padding-bottom: calc(var(--inf) + 58px); } }
+/* Con el cuarto botón no queda ancho para los colores: el menú sube una fila. */
+[data-completa] #inicio { padding-bottom: calc(var(--inf) + 58px); }
 #colores { position: absolute; right: var(--der); bottom: var(--inf); display: flex; gap: 4px; }
 #colores button { width: 48px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 #colores button::before { content: ''; width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 2px solid rgb(255 255 255 / 0.55); }
