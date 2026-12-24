@@ -18,6 +18,8 @@ Estado y pendientes: PROGRESO.md. Motivo de cada elección: DECISIONES.md. Recur
 | `npm run lint` / `npm test` | ESLint / Vitest en Node |
 | `npm run e2e` | Playwright con WebKit a 852 x 393. Requiere `build` previo |
 | `npm run verificar` | Todo lo anterior |
+| `npm run auto` | Regenera `public/modelos/deportivo.glb` desde `herramientas/auto` (cerca de 1 min) |
+| `npm run mundo` | Regenera texturas, terreno y panorama de Perú desde `herramientas/mundo` |
 | `npm run iconos` | Regenera los PNG desde `herramientas/icono.svg` |
 
 `npx playwright install --with-deps webkit` una vez por equipo. Con `URL_PUBLICADA=https://...` las pruebas
@@ -27,17 +29,21 @@ corren contra el sitio publicado. Las capturas quedan en `capturas/` (ignorada p
 
 | Carpeta | Contenido |
 |---|---|
-| `src/fisica` | Paso fijo de 120 Hz. Sin Three.js ni DOM |
-| `src/circuito` | Trazado por spline cerrada. Sin Three.js ni DOM |
+| `src/fisica` | Vehículo de cuatro ruedas a 120 Hz, atmósfera y suelos. Sin Three.js ni DOM |
+| `src/circuito` | Pista cerrada: peralte, pianos, escapatorias y muros. Sin Three.js ni DOM |
+| `src/carrera` | Sesión, cronómetro y turbo. Sin Three.js ni DOM |
+| `src/ia` | Piloto automático del menú y de las mediciones |
+| `src/datos` | Autos y circuitos en JSON con esquema validado |
+| `src/audio` | Motor, gomas, viento y golpes generados con Web Audio |
 | `src/rendimiento` | Estadísticas, resolución dinámica, barrido, resistencia y registro |
 | `src/render` | Todo lo que usa Three.js |
-| `src/entrada` | Punteros multitáctiles y bloqueo de gestos |
+| `src/entrada` | Punteros, controles táctiles, inclinación, teclado y mando |
 | `src/interfaz` | Pantallas y estilos |
 | `src/pwa` | Plantilla del service worker y avisos de versión |
 | `src/nucleo` | Bucle de animación y azar con semilla |
 | `src/principal.ts` | Une los módulos y maneja el ciclo de vida |
 
-Se agregarán en sus fases: `vehiculo`, `ia`, `carrera`, `audio`, `guardado` y `datos` (JSON con esquema validado).
+`src/guardado.ts` guarda ajustes y récords con versión de esquema.
 
 ## Reglas
 
@@ -48,6 +54,9 @@ Se agregarán en sus fases: `vehiculo`, `ia`, `carrera`, `audio`, `guardado` y `
 - El service worker nunca se activa solo. La versión nueva se acepta desde la pantalla de inicio.
 - Rutas relativas siempre: el sitio vive en una subcarpeta.
 - Versiones exactas en `package.json`. No subir TypeScript a 7 hasta que typescript-eslint lo admita.
+- La luz del relieve está precalculada: `SOL` en `render/materiales.ts` debe coincidir con `herramientas/mundo/panorama.js`.
+- Si cambian los puntos de `datos/peru.json`, hay que correr `npm run mundo`.
+- Lienzos 2D pequeños con `willReadFrequently`: por GPU cerraban WebKit en las pruebas.
 - `assets-src/` nunca se sube. Modelos solo con licencia CC0, CC BY o propia.
 - Nunca debilitar, omitir ni borrar una prueba para que pase.
 - WebKit de escritorio no equivale a Safari en iPhone: fps, audio, inclinación e instalación se validan en el teléfono.

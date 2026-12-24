@@ -15,3 +15,11 @@
 | 0 | Mantener la pantalla encendida con Wake Lock | La prueba de 10 minutos no tiene toques y el iPhone se bloquearía | Pedir cambiar el bloqueo automático |
 | 0 | El barrido repite la base al final | La diferencia con la primera medición revela calentamiento | Una sola medición |
 | 0 | `noUncheckedIndexedAccess` desactivado | El código numérico usa arreglos tipados con índices ya acotados | Activarlo con aserciones en cada lectura |
+| 1 | Pistas ambientadas en países, con trazados ficticios | Pedido del usuario; se mantiene la regla de no usar circuitos reales | Copiar circuitos existentes |
+| 1 | Auto modelado por código y exportado a GLB | No hay modelos en `assets-src/`; el formato es el mismo que tendrá uno externo | Esperar un modelo con licencia |
+| 1 | Turbo de cinco segundos que se recarga con curvas limpias | Premia conducir bien; es un aumento real de par, no una velocidad mágica | Turbo por tiempo o por objetos |
+| 1 | Rueda con goma deformable y cuatro subpasos por paso de física | Quieta en parado y estable a fondo sin subir los 120 Hz | Deslizamiento instantáneo |
+| 1 | Muro como semiespacio sobre el eje de la pista | No se puede atravesar a ninguna velocidad | Colisión contra triángulos |
+| 1 | Sol, sombra y oclusión del terreno precalculados; sombra dinámica solo cerca del auto | Aspecto realista con pocos draw calls | Sombras dinámicas en todo el mapa |
+| 1 | Montañas y cielo en un panorama calculado una vez | Detalle alto sin costo por cuadro | Relieve lejano en tiempo real |
+| 1 | La medición de rendimiento usa la pista real con seis autos simulados | Mide lo que se va a jugar | Escena de carga artificial |
