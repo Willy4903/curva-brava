@@ -23,3 +23,8 @@
 | 1 | Sol, sombra y oclusión del terreno precalculados; sombra dinámica solo cerca del auto | Aspecto realista con pocos draw calls | Sombras dinámicas en todo el mapa |
 | 1 | Montañas y cielo en un panorama calculado una vez | Detalle alto sin costo por cuadro | Relieve lejano en tiempo real |
 | 1 | La medición de rendimiento usa la pista real con seis autos simulados | Mide lo que se va a jugar | Escena de carga artificial |
+| 2 | Diez autos y cinco vueltas; el jugador larga último | Pedido del usuario: remontar como en los arcades clásicos, sin copiar contenido de ninguno | Cinco rivales |
+| 2 | El tanque dura unas tres vueltas y media: hay que parar una vez | La recarga decide la carrera; en reserva el auto sigue a baja velocidad para no quedar varado | Quedarse detenido sin combustible |
+| 2 | La dificultad cambia ritmo, errores y decisión de los rivales | Todos usan el mismo auto; nadie recibe potencia, agarre ni combustible extra | Rivales con ventajas ocultas |
+| 2 | Rivales instanciados con un material único por vértice | Nueve autos cuestan seis draw calls en total | Una malla por pieza y por auto |
+| 2 | Diferencias medidas con marcas de paso cada 20 m | Son segundos reales, no una estimación por velocidad | Distancia dividida entre velocidad |

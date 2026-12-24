@@ -31,8 +31,8 @@ corren contra el sitio publicado. Las capturas quedan en `capturas/` (ignorada p
 |---|---|
 | `src/fisica` | Vehículo de cuatro ruedas a 120 Hz, atmósfera y suelos. Sin Three.js ni DOM |
 | `src/circuito` | Pista cerrada: peralte, pianos, escapatorias y muros. Sin Three.js ni DOM |
-| `src/carrera` | Sesión, cronómetro y turbo. Sin Three.js ni DOM |
-| `src/ia` | Piloto automático del menú y de las mediciones |
+| `src/carrera` | Sesión, reglas, cronómetro, combustible y turbo. Sin Three.js ni DOM |
+| `src/ia` | Conductores rivales y dificultades; también mueven el auto del menú y de las mediciones |
 | `src/datos` | Autos y circuitos en JSON con esquema validado |
 | `src/audio` | Motor, gomas, viento y golpes generados con Web Audio |
 | `src/rendimiento` | Estadísticas, resolución dinámica, barrido, resistencia y registro |
@@ -55,7 +55,7 @@ corren contra el sitio publicado. Las capturas quedan en `capturas/` (ignorada p
 - Rutas relativas siempre: el sitio vive en una subcarpeta.
 - Versiones exactas en `package.json`. No subir TypeScript a 7 hasta que typescript-eslint lo admita.
 - La luz del relieve está precalculada: `SOL` en `render/materiales.ts` debe coincidir con `herramientas/mundo/panorama.js`.
-- Si cambian los puntos de `datos/peru.json`, hay que correr `npm run mundo`.
+- Si cambian los puntos o la zona de recarga de `datos/peru.json`, hay que correr `npm run mundo`.
 - Lienzos 2D pequeños con `willReadFrequently`: por GPU cerraban WebKit en las pruebas.
 - `assets-src/` nunca se sube. Modelos solo con licencia CC0, CC BY o propia.
 - Nunca debilitar, omitir ni borrar una prueba para que pase.
