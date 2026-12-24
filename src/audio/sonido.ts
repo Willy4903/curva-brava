@@ -1,4 +1,4 @@
-import type { AutoEnPista } from '../carrera/sesion';
+import type { AutoEnPista, Sesion } from '../carrera/sesion';
 import { Suelo } from '../fisica/superficie';
 import { crearAleatorio } from '../nucleo/aleatorio';
 
@@ -16,6 +16,8 @@ export class Sonido {
   private filtro: BiquadFilterNode | undefined;
   private ruido: AudioBuffer | undefined;
   private capas: Record<string, { g: GainNode; f: BiquadFilterNode; s: AudioBufferSourceNode }> = {};
+  /** Motores de los dos rivales más cercanos. */
+  private vecinos: { s: AudioBufferSourceNode; g: GainNode; p: StereoPannerNode; f: BiquadFilterNode }[] = [];
   private silbido: { o: OscillatorNode; g: GainNode } | undefined;
   private volumen = 0.8;
   private presionPrevia = 0;
@@ -101,6 +103,19 @@ export class Sonido {
     capa('tierra', 'lowpass', 620, 0.8);
     capa('piano', 'bandpass', 110, 2.4);
     capa('admision', 'bandpass', 700, 1.2);
+    for (let i = 0; i < 2; i++) {
+      const s = ac.createBufferSource();
+      s.buffer = this.sintetizar(ac, 4400 + i, true);
+      s.loop = true;
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      const g = ac.createGain();
+      g.gain.value = 0;
+      const p = ac.createStereoPanner();
+      s.connect(f).connect(g).connect(p).connect(this.salida);
+      s.start();
+      this.vecinos.push({ s, g, p, f });
+    }
     const o = ac.createOscillator();
     o.type = 'sine';
     o.frequency.value = 5000;
@@ -190,6 +205,46 @@ export class Sonido {
     if (v.marcha !== this.marchaPrevia) {
       this.marchaPrevia = v.marcha;
       if (v.rpm > 4800 && v.carga > 0.6) this.soplido(0.09, 420, 130, 0.6);
+    }
+  }
+
+  /** Los dos rivales más cercanos suenan a su lado y se apagan con la distancia. */
+  rivales(sesion: Sesion): void {
+    const ac = this.ac;
+    if (!ac || ac.state !== 'running') return;
+    const yo = sesion.jugador.vehiculo;
+    let a = -1;
+    let b = -1;
+    let da = 70;
+    let db = 70;
+    for (let i = 1; i < sesion.activos; i++) {
+      const p = sesion.autos[i].vehiculo.pos;
+      const d = Math.hypot(p[0] - yo.pos[0], p[2] - yo.pos[2]);
+      if (d < da) {
+        b = a;
+        db = da;
+        a = i;
+        da = d;
+      } else if (d < db) {
+        b = i;
+        db = d;
+      }
+    }
+    const t = ac.currentTime;
+    for (let k = 0; k < 2; k++) {
+      const n = this.vecinos[k];
+      const i = k === 0 ? a : b;
+      if (i < 0) {
+        n.g.gain.setTargetAtTime(0, t, 0.1);
+        continue;
+      }
+      const d = k === 0 ? da : db;
+      const v = sesion.autos[i].vehiculo;
+      const izquierda = (v.pos[0] - yo.pos[0]) * yo.m[0] + (v.pos[2] - yo.pos[2]) * yo.m[2];
+      n.s.playbackRate.setTargetAtTime(Math.max(900, v.rpm) / 4400, t, 0.05);
+      n.g.gain.setTargetAtTime((0.42 * (0.4 + 0.6 * v.carga)) / (1 + (d / 9) ** 2), t, 0.08);
+      n.p.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, -izquierda / 7)), t, 0.08);
+      n.f.frequency.setTargetAtTime(Math.max(500, 4200 - d * 70), t, 0.08);
     }
   }
 

@@ -1,6 +1,8 @@
 import type { Vuelta } from './carrera/cronometro';
+import type { Dificultad } from './ia/rival';
 
 export type Esquema = 'volante' | 'botones' | 'inclinacion';
+export type { Dificultad };
 export type NivelAyudas = 'completas' | 'medias' | 'ninguna';
 
 export interface PosicionControl {
@@ -13,6 +15,7 @@ export interface Partida {
   esquema: number;
   controles: Esquema;
   ayudas: NivelAyudas;
+  dificultad: Dificultad;
   manual: boolean;
   trazada: boolean;
   calma: boolean;
@@ -25,6 +28,8 @@ export interface Partida {
   posiciones: Record<string, PosicionControl>;
   /** Mejor vuelta válida por circuito. */
   records: Record<string, Vuelta>;
+  /** Mejor resultado en carrera por circuito y dificultad, con clave `peru-pro`. */
+  carreras: Record<string, { puesto: number; tiempo: number }>;
 }
 
 export const ESQUEMA_PARTIDA = 1;
@@ -32,8 +37,8 @@ const CLAVE = 'curva-brava.partida';
 
 export function partidaNueva(): Partida {
   return {
-    esquema: ESQUEMA_PARTIDA, controles: 'volante', ayudas: 'completas', manual: false, trazada: true, calma: false, sonido: 0.8, color: 0,
-    sensibilidad: 1, zonaMuerta: 0.05, tamano: 1, opacidad: 0.8, posiciones: {}, records: {},
+    esquema: ESQUEMA_PARTIDA, controles: 'volante', ayudas: 'completas', dificultad: 'novato', manual: false, trazada: true, calma: false, sonido: 0.8, color: 0,
+    sensibilidad: 1, zonaMuerta: 0.05, tamano: 1, opacidad: 0.8, posiciones: {}, records: {}, carreras: {},
   };
 }
 
@@ -65,10 +70,17 @@ export function interpretarPartida(texto: string | null): Partida {
       if (v && typeof v.tiempo === 'number' && v.tiempo > 5 && v.tiempo < 3600 && Array.isArray(s) && s.length === 3 && s.every((x) => typeof x === 'number' && x > 0)) records[k] = { tiempo: v.tiempo, sectores: s, valida: true };
     }
   }
+  const carreras: Partida['carreras'] = {};
+  if (typeof d.carreras === 'object' && d.carreras !== null) {
+    for (const [k, v] of Object.entries(d.carreras as Record<string, { puesto?: unknown; tiempo?: unknown } | null>)) {
+      if (v && Number.isInteger(v.puesto) && (v.puesto as number) >= 1 && (v.puesto as number) <= 10 && typeof v.tiempo === 'number' && v.tiempo > 60 && v.tiempo < 7200) carreras[k] = { puesto: v.puesto as number, tiempo: v.tiempo };
+    }
+  }
   return {
     esquema: ESQUEMA_PARTIDA,
     controles: uno(d.controles, ['volante', 'botones', 'inclinacion'], n.controles),
     ayudas: uno(d.ayudas, ['completas', 'medias', 'ninguna'], n.ayudas),
+    dificultad: uno(d.dificultad, ['novato', 'pro', 'leyenda'], n.dificultad),
     manual: d.manual === true,
     trazada: d.trazada !== false,
     calma: d.calma === true,
@@ -80,6 +92,7 @@ export function interpretarPartida(texto: string | null): Partida {
     opacidad: numero(d.opacidad, 0.25, 1, n.opacidad),
     posiciones,
     records,
+    carreras,
   };
 }
 

@@ -1,7 +1,8 @@
 import './interfaz/estilos.css';
 import { Sonido } from './audio/sonido';
 import { formatearTiempo } from './carrera/cronometro';
-import { Sesion } from './carrera/sesion';
+import { LIMITE_CARRIL } from './carrera/combustible';
+import { PARTICIPANTES, Sesion, type TipoSesion, VUELTAS_CARRERA } from './carrera/sesion';
 import datosDeportivo from './datos/deportivo.json';
 import { validarAuto, validarCircuito } from './datos/esquemas';
 import datosPeru from './datos/peru.json';
@@ -9,7 +10,7 @@ import { bloquearGestos } from './entrada/bloqueos';
 import { CONTROLES_MOVIBLES, Controles } from './entrada/controles';
 import { DT_FISICA, PasoFijo } from './fisica/paso-fijo';
 import { type Ayudas, AYUDAS_COMPLETAS } from './fisica/vehiculo';
-import { cargarPartida, ESQUEMA_PARTIDA, guardarPartida, interpretarPartida, type NivelAyudas } from './guardado';
+import { cargarPartida, type Dificultad, ESQUEMA_PARTIDA, guardarPartida, interpretarPartida, type NivelAyudas } from './guardado';
 import { abrirDialogo, cerrarDialogo, crear, elemento, entero, numero } from './interfaz/dom';
 import { pintarAjustes } from './interfaz/pantalla-ajustes';
 import { mostrarResultados } from './interfaz/pantalla-resultados';
@@ -18,7 +19,7 @@ import { Tablero } from './interfaz/tablero';
 import { Bucle } from './nucleo/bucle';
 import { type Actualizaciones, registrarServiceWorker } from './pwa/actualizaciones';
 import { CargaCpu } from './rendimiento/carga-cpu';
-import { CONFIG_BASE, CONFIG_CARRERA, type ConfigEscena } from './rendimiento/escena-config';
+import { CONFIG_BASE, CONFIG_SOLO, type ConfigEscena } from './rendimiento/escena-config';
 import { VentanaCuadros } from './rendimiento/estadisticas';
 import { Barrido, DURACIONES, type Duraciones, type Medidor, Resistencia } from './rendimiento/pruebas-rendimiento';
 import { medirRefresco } from './rendimiento/refresco';
@@ -59,7 +60,7 @@ const bucle = new Bucle(alCuadro);
 
 let visor: Visor | undefined;
 let modo: Modo = 'exhibicion';
-let config: ConfigEscena = { ...CONFIG_CARRERA };
+let config: ConfigEscena = { ...CONFIG_SOLO };
 let resolucion: ResolucionDinamica | undefined;
 let prueba: Barrido | Resistencia | undefined;
 let enPausa = false;
@@ -67,6 +68,9 @@ let preparando = false;
 let guardados = 0;
 let hastaPanel = 0;
 let cuentaVista = -1;
+/** Último aviso de combustible: evita repetirlo en cada cuadro. */
+let avisoCombustible = 0;
+let finalVisto = false;
 let bloqueoPantalla: WakeLockSentinel | undefined;
 let actualizaciones: Actualizaciones | undefined;
 
@@ -91,7 +95,7 @@ function aplicarPartida(): void {
   sonido.fijarVolumen(partida.sonido);
   if (visor) {
     visor.escena.control.calma = partida.calma;
-    visor.escena.autos[0].color(visor.colores[partida.color].hex);
+    visor.escena.auto.color(visor.colores[partida.color].hex);
     visor.escena.mundo.lineaTrazada.visible = partida.trazada && modo === 'carrera';
   }
 }
@@ -102,6 +106,8 @@ const medidor: Medidor = {
   aplicar(nueva, dinamica) {
     config = nueva;
     resolucion = dinamica ? new ResolucionDinamica() : undefined;
+    // Las mediciones cambian la cantidad de autos; corren sin combustible ni meta, para no terminar nunca.
+    if (nueva.autos !== sesion.activos) sesion.preparar('contrarreloj', 'pro', 1, nueva.autos);
     visor?.aplicar(nueva);
   },
   medirForzado(cuadros) {
@@ -131,7 +137,7 @@ function alCuadro(intervaloMs: number): void {
   const pasos = paso.avanzar(intervaloMs / 1000);
   for (let i = 0; i < pasos; i++) {
     // La entrada se lee en cada paso: el toque actúa en el siguiente paso de física.
-    if (modo === 'carrera') controles.leer(sesion.jugador.mandos, DT_FISICA);
+    if (modo === 'carrera' && !sesion.terminada) controles.leer(sesion.jugador.mandos, DT_FISICA);
     sesion.paso();
     carga.ejecutar(config.cargaCpu * DT_FISICA * 60);
   }
@@ -157,6 +163,7 @@ function alCuadro(intervaloMs: number): void {
 function atenderCarrera(): void {
   const c = sesion.cronometro;
   sonido.actualizar(sesion.jugador);
+  sonido.rivales(sesion);
   if (sesion.golpe > 1.2) {
     sonido.golpe(sesion.golpe);
     visor?.escena.control.golpear(sesion.golpe / 9);
@@ -176,18 +183,19 @@ function atenderCarrera(): void {
   }
   const e = sesion.evento;
   sesion.evento = 'nada';
-  if (e === 'anulada') tablero.mensaje('Vuelta anulada: saliste de la pista', 'mal');
+  if (e === 'anulada' && sesion.tipo !== 'carrera') tablero.mensaje('Vuelta anulada: saliste de la pista', 'mal');
   else if (e === 'vuelta') {
     const u = c.ultima!;
     const previo = partida.records[sesion.circuito.id];
-    if (!u.valida) tablero.mensaje(`Vuelta anulada, ${formatearTiempo(u.tiempo)}`, 'mal', 4);
+    if (sesion.tipo === 'carrera' && c.vueltas >= 1 && (!u.valida || (previo && u.tiempo >= previo.tiempo))) tablero.mensaje(`${formatearTiempo(u.tiempo)}. Faltan ${Math.max(0, VUELTAS_CARRERA - c.vueltas)} vueltas`, '', 3);
+    else if (!u.valida) tablero.mensaje(`Vuelta anulada, ${formatearTiempo(u.tiempo)}`, 'mal', 4);
     else if (!previo || u.tiempo < previo.tiempo) {
       partida.records[sesion.circuito.id] = u;
       guardarPartida(partida);
       tablero.mensaje(`Récord: ${formatearTiempo(u.tiempo)}`, 'bien', 4.5);
       sonido.aviso(1175, 0.5);
     } else tablero.mensaje(`${formatearTiempo(u.tiempo)}, a ${numero(u.tiempo - previo.tiempo, 3)} s del récord`, '', 4);
-  } else if (e === 'sector') {
+  } else if (e === 'sector' && sesion.tipo !== 'carrera') {
     const previo = partida.records[sesion.circuito.id];
     const i = c.sector - 1;
     if (previo && c.valida) {
@@ -196,7 +204,50 @@ function atenderCarrera(): void {
       tablero.mensaje(`Sector ${i + 1}: ${d < 0 ? '−' : '+'}${numero(Math.abs(d), 3)}`, d < 0 ? 'bien' : 'mal');
     }
   }
+  if (sesion.tipo === 'carrera') atenderReglas();
   tablero.actualizar();
+}
+
+/** Combustible, recarga y llegada. */
+function atenderReglas(): void {
+  const j = sesion.jugador;
+  const f = j.vehiculo.combustible;
+  if (sesion.terminada) {
+    if (!finalVisto) {
+      finalVisto = true;
+      controles.activo = false;
+      controles.soltarTodo();
+      const clave = `${sesion.circuito.id}-${partida.dificultad}`;
+      const previo = partida.carreras[clave];
+      if (!previo || j.puesto < previo.puesto || (j.puesto === previo.puesto && j.final < previo.tiempo)) partida.carreras[clave] = { puesto: j.puesto, tiempo: j.final };
+      guardarPartida(partida);
+      tablero.mensaje(`Meta: puesto ${j.puesto}`, 'bien', 3);
+      sonido.aviso(1320, 0.7);
+    }
+    // Los rivales siguen corriendo detrás de la tabla y sus tiempos aparecen al llegar.
+    if (sesion.tiempo > j.final + 2) {
+      elemento('final').hidden = false;
+      tablero.resultados();
+    }
+    return;
+  }
+  const dentro = j.vehiculo.ruedas[0].contacto.recarga;
+  let aviso = f <= 0 ? 4 : f < 0.12 ? 3 : f < 0.3 ? 2 : 0;
+  if (j.recargando) aviso = 5;
+  else if (dentro) aviso = f >= 0.995 ? 7 : j.vehiculo.velocidad < LIMITE_CARRIL + 1 ? 6 : aviso;
+  if (aviso === avisoCombustible) return;
+  const previo = avisoCombustible;
+  avisoCombustible = aviso;
+  if (aviso === 2 || (aviso === 3 && previo < 5)) {
+    tablero.mensaje('Combustible bajo: recarga a la derecha, tras la meta', 'mal', 4.5);
+    sonido.aviso(620, 0.25);
+  } else if (aviso === 4) tablero.mensaje('Sin combustible: avanzas despacio hasta la recarga', 'mal', 6);
+  else if (aviso === 5) tablero.mensaje('Recargando: acelera cuando quieras salir', '', 9);
+  else if (aviso === 6 && previo !== 5) tablero.mensaje('Frena por completo para recargar', '', 5);
+  else if (aviso === 7) {
+    tablero.mensaje('Tanque lleno', 'bien', 2);
+    sonido.aviso(990, 0.3);
+  }
 }
 
 function actualizarTextos(): void {
@@ -246,11 +297,11 @@ function exhibir(): void {
   pintarInicio();
   sonido.pausar(true);
   if (!visor) return;
-  medidor.aplicar({ ...CONFIG_CARRERA }, true);
-  sesion.formar();
+  medidor.aplicar({ ...CONFIG_SOLO }, true);
+  sesion.preparar('contrarreloj', partida.dificultad, 1);
   sesion.cuenta = Infinity;
   visor.escena.control.modo = 'exhibicion';
-  visor.escena.autos[0].mostrar('alto');
+  visor.escena.auto.mostrar('alto');
   visor.escena.reiniciar();
   aplicarPartida();
   reiniciarMedicion();
@@ -263,7 +314,7 @@ function reiniciarMedicion(): void {
   resolucion?.descartarVentana();
 }
 
-function correr(): void {
+function correr(tipo: TipoSesion = sesion.tipo): void {
   if (!visor || visor.contextoPerdido) return;
   sonido.iniciar();
   sonido.pausar(false);
@@ -277,8 +328,14 @@ function correr(): void {
       tablero.mensaje('Sin permiso de movimiento: usas el volante', 'mal', 4);
     });
   }
-  medidor.aplicar({ ...CONFIG_CARRERA }, true);
-  sesion.formar();
+  medidor.aplicar({ ...CONFIG_BASE, autos: tipo === 'carrera' ? PARTICIPANTES : 1 }, true);
+  // La semilla cambia en cada carrera; en las pruebas es fija para repetirla igual.
+  sesion.preparar(tipo, partida.dificultad, MODO_PRUEBA ? 7 : Date.now() % 2147483647);
+  document.body.dataset.tipo = tipo;
+  avisoCombustible = 0;
+  finalVisto = false;
+  elemento('final').hidden = true;
+  tablero.reiniciar();
   const record = partida.records[sesion.circuito.id];
   if (record) sesion.cronometro.mejor = record;
   sesion.cuenta = CUENTA;
@@ -289,7 +346,7 @@ function correr(): void {
   fijarModo('carrera');
   const e = visor.escena;
   e.control.modo = 'persecucion';
-  e.autos[0].mostrar('medio');
+  e.auto.mostrar('medio');
   e.reiniciar();
   elemento('avance').hidden = true;
   irA('escena');
@@ -321,10 +378,10 @@ async function medir(tipo: 'barrido' | 'resistencia'): Promise<void> {
     // Durante la espera el usuario pudo pausar y salir.
     if (pantalla() !== 'escena') return;
     carga.calibrar();
-    sesion.formar();
+    sesion.preparar('contrarreloj', 'pro', 1, CONFIG_BASE.autos);
     sesion.cuenta = 0;
     visor.escena.control.modo = 'persecucion';
-    visor.escena.autos[0].mostrar('medio');
+    visor.escena.auto.mostrar('medio');
     visor.escena.reiniciar();
     aplicarPartida();
     guardados = 0;
@@ -414,6 +471,19 @@ function pausar(): void {
   mostrarPausa();
 }
 
+function opcionesPausa(): Parameters<typeof abrirDialogo>[2] {
+  return [
+    { texto: 'Continuar', principal: true, accion: reanudar },
+    { texto: 'Reiniciar', accion: () => correr() },
+    { texto: panel.hidden ? 'Ver panel' : 'Ocultar panel', accion: () => {
+      panel.hidden = !panel.hidden;
+      hastaPanel = 0;
+      reanudar();
+    } },
+    { texto: 'Salir', accion: salir },
+  ];
+}
+
 function mostrarPausa(): void {
   if (visor?.contextoPerdido) {
     abrirDialogo('Recuperando los gráficos', 'El sistema liberó la memoria gráfica. Tu avance está guardado.', [{ texto: 'Salir', accion: salir }]);
@@ -421,16 +491,11 @@ function mostrarPausa(): void {
   }
   if (modo === 'carrera') {
     const m = sesion.cronometro.mejor;
-    abrirDialogo('En pausa', m ? `Tu mejor vuelta: ${formatearTiempo(m.tiempo)}` : 'Aún no tienes una vuelta válida.', [
-      { texto: 'Continuar', principal: true, accion: reanudar },
-      { texto: 'Reiniciar', accion: correr },
-      { texto: panel.hidden ? 'Ver panel' : 'Ocultar panel', accion: () => {
-        panel.hidden = !panel.hidden;
-        hastaPanel = 0;
-        reanudar();
-      } },
-      { texto: 'Salir', accion: salir },
-    ]);
+    if (sesion.tipo === 'carrera') {
+      abrirDialogo('En pausa', `Vuelta ${Math.min(VUELTAS_CARRERA, sesion.cronometro.vueltas + 1)} de ${VUELTAS_CARRERA}, puesto ${sesion.jugador.puesto} de ${sesion.activos}.`, opcionesPausa());
+      return;
+    }
+    abrirDialogo('En pausa', m ? `Tu mejor vuelta: ${formatearTiempo(m.tiempo)}` : 'Aún no tienes una vuelta válida.', opcionesPausa());
     return;
   }
   abrirDialogo('En pausa', prueba instanceof Barrido ? 'El caso en curso se repetirá al continuar.' : 'La escena está detenida.', [
@@ -495,9 +560,11 @@ function estaInstalada(): boolean {
 function pintarInicio(): void {
   const c = sesion.circuito;
   elemento('circuito').textContent = `${c.pais}, ${c.nombre}`;
-  elemento('circuito-datos').textContent = `${numero(sesion.pista.longitud / 1000, 2)} km a ${entero(c.altitud)} m de altura`;
+  elemento('circuito-datos').textContent = `${numero(sesion.pista.longitud / 1000, 2)} km a ${entero(c.altitud)} m de altura\n${VUELTAS_CARRERA} vueltas, ${PARTICIPANTES} autos, recarga obligatoria`;
   const r = partida.records[c.id];
-  elemento('record').textContent = r ? `Récord: ${formatearTiempo(r.tiempo)}` : '';
+  const m = partida.carreras[`${c.id}-${partida.dificultad}`];
+  elemento('record').textContent = [m ? `Mejor puesto: ${m.puesto} de ${PARTICIPANTES}` : '', r ? `Récord: ${formatearTiempo(r.tiempo)}` : ''].filter(Boolean).join('. ');
+  for (const b of elemento('dificultad').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.nivel === partida.dificultad));
 }
 
 const tactil = new PantallaTactil(elemento('tactil'), (resultado) => {
@@ -564,7 +631,17 @@ for (const t of ['pointerup', 'pointercancel'] as const) {
 }
 
 const alPulsar = (id: string, accion: () => void) => elemento(id).addEventListener('click', accion);
-alPulsar('b-correr', correr);
+alPulsar('b-correr', () => correr('carrera'));
+alPulsar('b-contrarreloj', () => correr('contrarreloj'));
+alPulsar('b-otra', () => correr('carrera'));
+alPulsar('b-final-salir', salir);
+for (const b of elemento('dificultad').querySelectorAll('button')) {
+  b.addEventListener('click', () => {
+    partida.dificultad = b.dataset.nivel as Dificultad;
+    guardarPartida(partida);
+    pintarInicio();
+  });
+}
 alPulsar('b-ajustes', abrirAjustes);
 alPulsar('b-ajustes-volver', volverAlInicio);
 alPulsar('b-tecnica', () => abrirLista('tecnica'));
@@ -684,6 +761,6 @@ arrancar().catch((error: unknown) => {
 
 if (MODO_PRUEBA) {
   Object.assign(globalThis, {
-    __curvaBrava: { visor: () => visor, sesion, registro, partida, controles, activo: () => bucle.activo, enPausa: () => enPausa, modo: () => modo, pausar },
+    __curvaBrava: { visor: () => visor, sesion, tablero, registro, partida, controles, activo: () => bucle.activo, enPausa: () => enPausa, modo: () => modo, pausar },
   });
 }

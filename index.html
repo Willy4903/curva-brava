@@ -26,19 +26,22 @@
         <p id="record"></p>
       </header>
       <nav>
-        <button id="b-correr" class="principal">Correr</button>
+        <button id="b-correr" class="principal">Carrera</button>
+        <button id="b-contrarreloj">Contrarreloj</button>
         <button id="b-ajustes">Ajustes</button>
         <button id="b-tecnica">Pruebas técnicas</button>
         <button id="b-completa" hidden>Pantalla completa</button>
       </nav>
+      <div id="dificultad" class="opciones" role="group" aria-label="Dificultad"><button data-nivel="novato">Novato</button><button data-nivel="pro">Pro</button><button data-nivel="leyenda">Leyenda</button></div>
       <div id="colores" role="group" aria-label="Color del auto"></div>
     </main>
 
     <section id="escena" class="pantalla" aria-label="Carrera">
       <div id="tablero">
-        <div id="tiempos"><b id="t-vuelta"></b><strong id="t-actual"></strong><dl><div><dt>Última</dt><dd id="t-ultima"></dd></div><div><dt>Mejor</dt><dd id="t-mejor"></dd></div></dl></div>
-        <canvas id="mapa" width="250" height="210" aria-hidden="true"></canvas>
-        <div id="cuadrante"><b id="marcha"></b><strong id="velocidad"></strong><small>km/h</small><div id="rpm"><i></i></div><p><i id="l-abs">ABS</i><i id="l-tc">TC</i><i id="l-esc">ESC</i></p></div>
+        <div id="tiempos"><p id="puesto"><strong id="t-puesto"></strong><span id="t-total"></span></p><b id="t-vuelta"></b><strong id="t-actual"></strong><dl><div><dt>Última</dt><dd id="t-ultima"></dd></div><div><dt>Mejor</dt><dd id="t-mejor"></dd></div></dl></div>
+        <canvas id="mapa" width="300" height="252" aria-hidden="true"></canvas>
+        <ol id="cerca"><li><i></i><span></span><b></b></li><li><i></i><span></span><b></b></li><li><i></i><span></span><b></b></li></ol>
+        <div id="cuadrante"><b id="marcha"></b><strong id="velocidad"></strong><small>km/h</small><div id="rpm"><i></i></div><div id="combustible"><span>Combustible</span><i><i></i></i><b id="t-combustible"></b></div><p><i id="l-abs">ABS</i><i id="l-tc">TC</i><i id="l-esc">ESC</i></p></div>
         <p id="mensaje" role="status"></p>
         <p id="contrario" hidden>Sentido contrario</p>
         <b id="cuenta" aria-live="assertive"></b>
@@ -57,6 +60,10 @@
       <pre id="panel" hidden></pre>
       <div id="avance" hidden><span id="avance-texto"></span><i><i id="avance-barra"></i></i></div>
       <div id="mandos"><button id="b-camara" aria-label="Cambiar cámara">Cámara</button><button id="b-pausa" aria-label="Pausa">II</button></div>
+      <div id="final" hidden>
+        <header><h2 id="final-titulo"></h2><div><button id="b-otra" class="principal">Otra carrera</button><button id="b-final-salir">Salir</button></div></header>
+        <div data-desplaza><table><thead><tr><th>Puesto</th><th>Piloto</th><th>Tiempo</th><th>Mejor vuelta</th></tr></thead><tbody id="final-cuerpo"></tbody></table></div>
+      </div>
       <div id="edicion" hidden><p>Arrastra cada control a donde te quede cómodo.</p><button id="b-restaurar">Restaurar</button><button id="b-listo" class="principal">Listo</button></div>
     </section>
 
